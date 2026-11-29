@@ -41,17 +41,17 @@ export default function HomeScreen() {
           </View>
         </View>
         <Container
-          icon={require('@/assets/icons/bolt.svg')}
+          icon={require('@/assets/icons/svgs/bolt.svg')}
           title='Челлендж 7 дней'
           description='Цель выполнена'
         />
         <Container
-          icon={require('@/assets/icons/gift.svg')}
+          icon={require('@/assets/icons/svgs/gift.svg')}
           title='Счастливый чек'
           description='До 2 000 бонусов «Спасибо»'
         />
         <Container
-          icon={require('@/assets/icons/cup.svg')}
+          icon={require('@/assets/icons/svgs/cup.svg')}
           title='Мини-лига'
           description='7-е место · сезон ещё 6 дней'
         />
@@ -81,6 +81,7 @@ const styles = StyleSheet.create({
     display: 'flex',
     justifyContent: 'space-between',
     padding: 16,
+    marginBottom: 12,
     borderRadius: 24,
     flexDirection: 'row',
     backgroundColor: '#103D32'
