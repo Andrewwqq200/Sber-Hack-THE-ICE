@@ -2,8 +2,6 @@ import React from 'react';
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Image, ImageSource } from 'expo-image';
 
-type ContainerVariant = 'primary' | 'secondary';
-
 interface ContainerProps {
   title: string;
   description?: string; 
@@ -39,7 +37,6 @@ export const Container: React.FC<ContainerProps> = ({
           <Text style={styles.description}>{description}</Text>
         )}
 
-        {/* Сюда встанет всё, что вы передадите между <Container>...</Container> */}
         {children && (
           <View style={styles.childrenWrapper}>
             {children}

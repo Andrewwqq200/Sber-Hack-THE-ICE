@@ -1,6 +1,5 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DefaultTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
 import { useFonts, OpenSans_400Regular, OpenSans_600SemiBold, OpenSans_700Bold, } from '@expo-google-fonts/open-sans';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
@@ -10,7 +9,7 @@ import { useEffect } from 'react';
 SplashScreen.preventAutoHideAsync();
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
+  // const colorScheme = useColorScheme();
 
   const [loaded, error] = useFonts({
     OpenSans_400Regular,

@@ -1,7 +1,6 @@
-import { Button, StyleSheet, Text, View, ViewStyle  } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
-import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Container } from '@/components/ui/container/Container';
 
