@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
   iconWrapper: {
     width: 40,
     height: 40,
-    borderRadius: 10,
+    borderRadius: 20,
     backgroundColor: '#DDF4E6',
     justifyContent: 'center',
     alignItems: 'center',
