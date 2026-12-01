@@ -3,6 +3,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ThemedView } from '@/components/themed-view';
 import { Image } from 'expo-image';
+import { GradientCard } from '@/components/ui/gradientCard';
+import { commonStyles } from '@/styles/commonStyles';
 
 interface FaqItem {
   id: string;
@@ -36,16 +38,17 @@ export default function LeagueScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>Лига улыбок</Text>
+    <ThemedView style={commonStyles.container}>
+      <GradientCard/>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={commonStyles.scrollContent}>
+        <SafeAreaView style={commonStyles.safeArea}>
+          <View style={commonStyles.header}>
+            <Text style={commonStyles.headerTitle}>Лига улыбок</Text>
           </View>
 
           <View style={styles.mainContainer}>
             <View style={styles.cardTopRow}>
-              <View style={styles.badge}>
+              <View style={commonStyles.badge}>
                 <Text style={styles.badgeText}>Личный рейтинг</Text>
               </View>
               <Image
@@ -55,16 +58,16 @@ export default function LeagueScreen() {
             </View>
 
             <View style={styles.cardContent}>
-              <Text style={styles.title}>94-е место</Text>
-              <Text style={styles.textP}>200 очков · 200 участников вашего темпа</Text>
+              <Text style={[commonStyles.title, { fontSize: 25}]}>94-е место</Text>
+              <Text style={[commonStyles.textP, { fontSize: 14 }]}>200 очков среди 200 участников</Text>
             </View>
 
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>До конца 6 дн. 1 ч.</Text>
+            <View style={{ flexDirection: 'row'}}>
+              <View style={commonStyles.badge}>
+                <Text style={commonStyles.badgeText}>До конца 6 дн. 1 ч.</Text>
               </View>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>Сезон 14 дней</Text>
+              <View style={commonStyles.badge}>
+                <Text style={commonStyles.badgeText}>Сезон 14 дней</Text>
               </View>
             </View>
           </View>
@@ -73,7 +76,6 @@ export default function LeagueScreen() {
           <View style={styles.surfaceCard}>
             <View style={styles.seasonHeader}>
               <Text style={styles.cardHeading}>Лидеры сезона</Text>
-              <Text style={styles.trophyEmoji}>🏆</Text>
             </View>
 
             <View style={styles.podiumRow}>
@@ -151,15 +153,15 @@ export default function LeagueScreen() {
                     activeOpacity={0.7}
                   >
                     <Text style={styles.faqQuestion}>{item.question}</Text>
-                    <Text style={styles.faqChevron}>{isOpen ? '^' : '⌄'}</Text>
+                    <Text style={styles.faqChevron}>{isOpen ? 'v' : '>'}</Text>
                   </TouchableOpacity>
                   {isOpen && <Text style={styles.faqAnswer}>{item.answer}</Text>}
                 </View>
               );
             })}
           </View>
-        </ScrollView>
-      </SafeAreaView>
+        </SafeAreaView>
+      </ScrollView>
     </ThemedView>
   );
 }
@@ -167,7 +169,7 @@ export default function LeagueScreen() {
 const fontBold = 'OpenSans_700Bold';
 const fontRegular = 'OpenSans_400Regular';
 const darkText = '#102B25';
-const greenAccent = '#15803D';
+const greenAccent = '#148F2C';
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
@@ -180,7 +182,7 @@ const styles = StyleSheet.create({
     padding: 20,
     marginBottom: 16,
     borderRadius: 24,
-    backgroundColor: '#0b4233',
+    backgroundColor: '#ffffff',
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -220,7 +222,7 @@ const styles = StyleSheet.create({
   podiumRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 8,
+    gap: 4,
   },
   podiumSlot: {
     flex: 1,
@@ -229,9 +231,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     alignItems: 'center',
   },
-  podiumSecond: { backgroundColor: '#F1F3F2', minHeight: 112, justifyContent: 'center' },
-  podiumFirst: { backgroundColor: '#FDE9A9', minHeight: 136, justifyContent: 'center' },
-  podiumThird: { backgroundColor: '#F9E7DC', minHeight: 102, justifyContent: 'center' },
+  podiumSecond: { backgroundColor: '#EFF2ED', minHeight: 112, justifyContent: 'center' },
+  podiumFirst: { backgroundColor: '#FFE298', minHeight: 136, justifyContent: 'center' },
+  podiumThird: { backgroundColor: '#F8E7DB', minHeight: 102, justifyContent: 'center' },
   podiumRank: { fontFamily: fontBold, fontSize: 16, color: darkText, marginBottom: 4 },
   podiumName: { fontFamily: fontBold, fontSize: 14, color: darkText, marginBottom: 2 },
   podiumScore: { fontFamily: fontRegular, fontSize: 13, color: '#475569' },
@@ -252,7 +254,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     paddingHorizontal: 12,
-    backgroundColor: '#E2F4EC',
+    backgroundColor: '#E6F3DC',
     borderRadius: 16,
     marginTop: 8,
   },
@@ -263,15 +265,13 @@ const styles = StyleSheet.create({
   separator: { height: 1, backgroundColor: '#E8ECEB', width: '100%' },
 
   fairPlayCard: {
-    backgroundColor: '#EAF6EC',
+    backgroundColor: '#ffffff',
     borderRadius: 20,
     padding: 16,
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#CFE8D3',
   },
-  fairPlayTitle: { fontFamily: fontBold, fontSize: 15, color: greenAccent, marginBottom: 4 },
-  fairPlayText: { fontFamily: fontRegular, fontSize: 14, lineHeight: 20, color: '#274437' },
+  fairPlayTitle: { fontFamily: fontBold, fontSize: 15, color: '#000', marginBottom: 4 },
+  fairPlayText: { fontFamily: fontRegular, fontSize: 14, lineHeight: 20, color: '#000000' },
 
   faqHeader: {
     flexDirection: 'row',

@@ -13,7 +13,7 @@ type ButtonVariant = 'primary' | 'secondary' | 'outline';
 
 interface ButtonProps {
   title: string;
-  onPress: () => void;
+  onPress?: () => void;
   variant?: ButtonVariant;
   icon?: ImageSource;
   disabled?: boolean;
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
   },
   // Варианты оформления
   primary: {
-    backgroundColor: '#14684D',
+    backgroundColor: '#148F2C',
   },
   secondary: {
     backgroundColor: '#D7FC79',

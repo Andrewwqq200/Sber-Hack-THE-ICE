@@ -4,6 +4,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { ThemedView } from '@/components/themed-view';
 import { Container } from '@/components/ui/container/Container';
+import { commonStyles } from '@/styles/commonStyles';
+import { Image } from 'expo-image';
+import { ButtonLink } from '@/components/ui/button/Button';
+import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 
 type Category = 'all' | 'verified' | 'nearby' | 'groceries' | 'coffee' | 'pharmacy';
 
@@ -21,7 +25,6 @@ const KEY = process.env.EXPO_PUBLIC_DGIS_API_KEY ?? '';
 
 
 const FILTERS: { id: Category; label: string }[] = [
-  { id: 'verified', label: 'Проверено сегодня' },
   { id: 'nearby', label: 'Рядом' },
   { id: 'groceries', label: 'Продукты' },
   { id: 'coffee', label: 'Кофейни' },
@@ -85,19 +88,23 @@ export default function MapScreen() {
 
   return (
     <ThemedView style={s.container}>
+      <GradientCard />
       <SafeAreaView style={s.safe}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scroll}>
-          <View style={s.header}>
-            <Text style={s.h1}>Карта касс</Text>
-            <Text style={s.sub}>Найдите, где можно оплатить улыбкой.</Text>
+          <View style={commonStyles.header}>
+            <Text style={commonStyles.headerTitle}>Карта касс</Text>
+            <Text style={commonStyles.headerText}>Найдите, где можно оплатить улыбкой.</Text>
           </View>
 
           <View style={s.search}>
-            <Text style={{ fontSize: 15, marginRight: 10 }}>🔍</Text>
+            <Image
+              source={require('@/assets/icons/svgs/search.svg')}
+              style={{ width: 20, height: 20, marginRight: 8 }}
+            />
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Магазин, кофейня или аптека"
+              placeholder="Поиск по названию или адресу"
               placeholderTextColor="#7D8D87"
               style={s.input}
             />
@@ -118,9 +125,10 @@ export default function MapScreen() {
             <WebView source={{ html, baseUrl:'http://localhost' }} style={{ flex: 1 }} javaScriptEnabled domStorageEnabled originWhitelist={['*']} />
           </View>
 
-          <Text style={s.h2}>Кассы рядом</Text>
           {points.map((item) => (
-            <Container key={item.id} icon={require('@/assets/icons/svgs/map.svg')} title={item.title} description={`${item.address} · ${item.distance}`} />
+            <Container key={item.id} title={item.title} description={`${item.address} · ${item.distance}` } icon={require('@/assets/icons/svgs/map.svg')}>
+              <ButtonLink title="Как добраться" variant="primary" />
+            </Container>
           ))}
         </ScrollView>
       </SafeAreaView>
@@ -129,7 +137,7 @@ export default function MapScreen() {
 }
 
 const dark = '#102B25';
-const green = '#14684D';
+const green = '#148F2C';
 const border = '#D6E2DC';
 
 const s = StyleSheet.create({
@@ -140,10 +148,10 @@ const s = StyleSheet.create({
   h1: { fontFamily: 'OpenSans_700Bold', fontSize: 28, color: dark },
   h2: { fontFamily: 'OpenSans_700Bold', fontSize: 21, color: dark, marginBottom: 12 },
   sub: { fontFamily: 'OpenSans_400Regular', fontSize: 15, lineHeight: 22, color: '#506761', marginTop: 4 },
-  search: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: border, marginBottom: 12 },
+  search: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 14, height: 48, marginBottom: 12 },
   input: { flex: 1, fontFamily: 'OpenSans_400Regular', fontSize: 15, color: dark },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-  chip: { backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: border },
+  chip: { backgroundColor: '#fff', borderRadius: 13, paddingHorizontal: 10, paddingVertical: 14},
   chipActive: { backgroundColor: '#DCFCE7', borderColor: green },
   chipText: { fontFamily: 'OpenSans_700Bold', fontSize: 14, color: dark },
   chipTextActive: { color: green },
