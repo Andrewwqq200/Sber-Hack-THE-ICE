@@ -1,0 +1,4 @@
+services:
+  frontend:
+    ports:
+      - "${SMILE_LAN_IP:?Set SMILE_LAN_IP to the computer Wi-Fi IPv4 address}:${SMILE_WEB_PORT:-8080}:80"

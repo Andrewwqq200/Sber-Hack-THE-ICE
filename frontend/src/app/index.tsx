@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { router } from 'expo-router';
+import { Dashboard, demoId, loadHome } from '../api/home';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 
 import { ThemedView } from '@/components/themed-view';
-import { Container } from '@/components/ui/container/Container';
+
 import { ButtonLink } from '@/components/ui/button/Button';
 
 interface ProgressBarProps {
@@ -12,21 +14,6 @@ interface ProgressBarProps {
   valueText: string;
   progress: number; // 0..1
 }
-
-interface PaymentItem {
-  id: string;
-  title: string;
-  meta: string;
-  amount: string;
-  status: string;
-  icon: string;
-}
-
-const PAYMENTS: PaymentItem[] = [
-  { id: '1', title: 'Зелёный маркет', meta: 'Сегодня · Улыбкой', amount: '868,22 ₽', status: 'Чек выиграл · 14 дней', icon: '🏪' },
-  { id: '2', title: 'Кофе с собой', meta: 'Вчера · Улыбкой', amount: '120 ₽', status: 'Серия сохранена', icon: '☕' },
-  { id: '3', title: 'Аптека у сквера', meta: '28 нояб. · Улыбкой', amount: '420 ₽', status: 'Участие в розыгрыше', icon: '✚' },
-];
 
 function ProgressRow({ label, valueText, progress }: ProgressBarProps) {
   const clamped = Math.max(0, Math.min(1, progress));
@@ -45,6 +32,35 @@ function ProgressRow({ label, valueText, progress }: ProgressBarProps) {
 }
 
 export default function HomeScreen() {
+  const [home, setHome] = useState<Dashboard | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<string | undefined>(undefined);
+  const locked = useRef(false);
+  async function refresh(pay = false) {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      if (pay) pending.current ??= demoId();
+      setHome(await loadHome(pay ? pending.current : undefined));
+      if (pay) pending.current = undefined;
+    } catch {
+      setError('Не удалось связаться с API. Проверьте адрес сервера и повторите.');
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+  useEffect(() => { void refresh(); }, []);
+  if (!home) return <SafeAreaView style={styles.safeArea}><Text>{error || 'Загружаем историю оплат…'}</Text>{!!error && <ButtonLink title="Повторить" onPress={() => refresh()} />}</SafeAreaView>;
+  const payments = home.history.map(row => ({
+    id:row.id, title:row.shop, icon:row.method==='smile'?'☺':'▣',
+    meta:new Date(row.paidAt).toLocaleDateString('ru-RU')+' · '+(row.method==='smile'?'Улыбкой':'Картой'),
+    amount:(row.amount/100).toLocaleString('ru-RU')+' ₽',
+    status:row.pending?'Бонусы в обработке':row.method==='card'?'Оплата картой':row.amount<15000?'Серия сохранена':'Учтено',
+  }));
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -57,15 +73,15 @@ export default function HomeScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Доля улыбок за неделю</Text>
               <View style={{ flexDirection: 'row', gap: 22 }}>
-                <Text style={styles.percent}>71%</Text>
+                <Text style={styles.percent}>{home.percent}%</Text>
                 <View>
-                  <Text style={styles.title}>5 из 7 оплат</Text>
+                  <Text style={styles.title}>{home.smiles} из {home.total} оплат</Text>
                   <Text style={styles.textP}>улыбкой за 7 дней</Text>
                   <View style={styles.badge}>
-                    <Text style={styles.badgeText}>5 дней подряд</Text>
+                    <Text style={styles.badgeText}>Серия дней: {home.streak}</Text>
                   </View>
                   <View style={styles.badge}>
-                    <Text style={styles.badgeText}>×2 · 1,00%</Text>
+                    <Text style={styles.badgeText}>×{home.multiplier} · {(0.5 * home.multiplier).toFixed(2).replace('.', ',')}%</Text>
                   </View>
                 </View>
               </View>
@@ -73,12 +89,14 @@ export default function HomeScreen() {
               <ButtonLink
                 title="Найти кассу рядом"
                 variant="secondary"
-                onPress={() => {}}
+                onPress={() => router.push('/map')}
                 style={{ width: '100%' }}
               />
             </View>
           </View>
 
+          <ButtonLink title="Демооплата улыбкой · 250 ₽" loading={busy} onPress={() => refresh(true)} />
+          {!!error && <Text accessibilityRole="alert">{error}</Text>}
           {/* Задание недели */}
           <Text style={styles.sectionTitle}>Задание недели</Text>
 
@@ -94,17 +112,17 @@ export default function HomeScreen() {
                 </View>
                 <View style={{ flexShrink: 1 }}>
                   <Text style={styles.cardTitle}>Челлендж «7 дней»</Text>
-                  <Text style={styles.challengeSubtitle}>Ещё 1 покупка от 150 ₽</Text>
+                  <Text style={styles.challengeSubtitle}>{home.qualified >= 5 ? 'Покупки собраны' : 'Осталось покупок от 150 ₽: '+(5-home.qualified)}</Text>
                 </View>
               </View>
 
               <View style={styles.pillGreen}>
-                <Text style={styles.pillGreenText}>1 из 2</Text>
+                <Text style={styles.pillGreenText}>{Number(home.shareMet)+Number(home.qualified>=5)} из 2</Text>
               </View>
             </View>
 
-            <ProgressRow label="Доля улыбок от 70%" valueText="71%" progress={1} />
-            <ProgressRow label="Покупки улыбкой от 150 ₽" valueText="4 из 5" progress={0.8} />
+            <ProgressRow label="Доля улыбок от 70%" valueText={home.percent+'%'} progress={home.percent/70} />
+            <ProgressRow label="Покупки улыбкой от 150 ₽" valueText={Math.min(home.qualified,5)+' из 5'} progress={home.qualified/5} />
 
             <View style={styles.challengeFooter}>
               <View style={styles.rewardRow}>
@@ -144,10 +162,10 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.paymentsCard}>
-            {PAYMENTS.map((item, idx) => (
+            {payments.map((item, idx) => (
               <View
                 key={item.id}
-                style={[styles.paymentRow, idx < PAYMENTS.length - 1 && styles.paymentDivider]}
+                style={[styles.paymentRow, idx < payments.length - 1 && styles.paymentDivider]}
               >
                 <View style={styles.paymentIconBox}>
                   <Text style={styles.paymentIconText}>{item.icon}</Text>
@@ -296,3 +314,5 @@ const styles = StyleSheet.create({
   paymentAmount: { fontFamily: fontBold, fontSize: 15, color: darkGreenText },
   paymentStatus: { fontFamily: fontRegular, fontSize: 12, color: greenAccent, marginTop: 2 },
 });
+
+
