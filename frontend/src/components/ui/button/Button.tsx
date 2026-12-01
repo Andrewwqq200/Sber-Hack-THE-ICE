@@ -13,7 +13,7 @@ type ButtonVariant = 'primary' | 'secondary' | 'outline';
 
 interface ButtonProps {
   title: string;
-  onPress?: () => void;
+  onPress: () => void;
   variant?: ButtonVariant;
   icon?: ImageSource;
   disabled?: boolean;
@@ -37,6 +37,9 @@ export const ButtonLink: React.FC<ButtonProps> = ({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.base,

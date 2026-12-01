@@ -1,11 +1,14 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 
 import { ThemedView } from '@/components/themed-view';
-import { Container } from '@/components/ui/container/Container';
+import { Avatar, DetailSheet } from '@/components/demo-ui';
+import { useSession } from '@/services/session';
+import { showSystemNotice } from '@/services/notifications';
+import { claimChallenge, demoId, loadHome, paymentDate, rubles, submitPayment, type Dashboard, type Method, type PaymentNotice } from '@/api/home';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { ProgressCircle } from '@/components/ui/progressCircle/ProgressCircle';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
@@ -15,21 +18,6 @@ interface ProgressBarProps {
   valueText: string;
   progress: number; // 0..1
 }
-
-interface PaymentItem {
-  id: string;
-  title: string;
-  meta: string;
-  amount: string;
-  status: string;
-  icon?: React.ReactElement<Image>;
-}
-
-const PAYMENTS: PaymentItem[] = [
-  { id: '1', title: 'Зелёный маркет', meta: 'Сегодня · Улыбкой', amount: '868,22 ₽', status: 'Чек выиграл · 14 дней', icon: <Image source={require('@/assets/icons/svgs/market.svg')} style={{ width: 18, height: 18 }} contentFit="contain" /> },
-  { id: '2', title: 'Кофе с собой', meta: 'Вчера · Улыбкой', amount: '120 ₽', status: 'Серия сохранена', icon: <Image source={require('@/assets/icons/svgs/coffee.svg')} style={{ width: 18, height: 18 }} contentFit="contain" /> },
-  { id: '3', title: 'Аптека у сквера', meta: '28 нояб. · Улыбкой', amount: '420 ₽', status: 'Участие в розыгрыше', icon: <Image source={require('@/assets/icons/svgs/pharmacy.svg')} style={{ width: 18, height: 18 }} contentFit="contain" /> },
-];
 
 function ProgressRow({ label, valueText, progress }: ProgressBarProps) {
   const clamped = Math.max(0, Math.min(1, progress));
@@ -48,6 +36,63 @@ function ProgressRow({ label, valueText, progress }: ProgressBarProps) {
 }
 
 export default function HomeScreen() {
+  const { account } = useSession();
+  const [home, setHome] = useState<Dashboard | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState<{title: string; body: string} | null>(null);
+  const [notice, setNotice] = useState<PaymentNotice | null>(null);
+  const pending = useRef<Partial<Record<Method, string>>>({});
+  const shown = useRef(new Set<string>());
+  const locked = useRef(false);
+
+  async function refresh(action?: Method | 'claim') {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      let result: Dashboard;
+      if (action === 'claim') {
+        result = await claimChallenge();
+        setDetail({ title: 'Задание выполнено', body: 'Включён шанс ×3 до конца недели. В лигу добавлено 50 очков.' });
+      } else if (action) {
+        const id = pending.current[action] ??= demoId();
+        result = await submitPayment(id, action);
+        delete pending.current[action];
+        if (result.notification && !shown.current.has(result.notification.id)) {
+          shown.current.add(result.notification.id);
+          setNotice(result.notification);
+          void showSystemNotice(result.notification).catch(() => undefined);
+        }
+      } else {
+        result = await loadHome();
+      }
+      setHome(result);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Не удалось связаться с API');
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    void loadHome().then(
+      data => { if (active) setHome(data); },
+      () => { if (active) setError('Не удалось загрузить оплаты. Проверьте подключение к API.'); },
+    );
+    return () => { active = false; };
+  }, []);
+  if (!home) return <SafeAreaView style={{ flex: 1, padding: 18 }}><Text>{error || 'Загружаем историю оплат…'}</Text>{!!error && <ButtonLink title="Повторить" onPress={() => refresh()} />}</SafeAreaView>;
+  const payments = home.history.map(row => ({
+    id:row.id, title:row.shop, icon: <Image source={require('@/assets/icons/svgs/market.svg')} style={{ width: 18, height: 18 }} /> ,
+    meta:paymentDate(row.paidAt)+' · '+(row.method==='smile'?'Улыбкой':'Картой'),
+    amount:rubles(row.amount),
+    status:row.pending?'Бонусы в обработке':row.method==='card'?'Оплата картой':row.amount<15000?'Серия сохранена':'Учтено',
+  }));
+
   return (
     <ThemedView style={styles.container}>
 
@@ -56,31 +101,32 @@ export default function HomeScreen() {
         <SafeAreaView style={styles.safeArea}>
           {/* <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}> */}
           {/* Хэдер */}
-          <View style={styles.header}>
+          <View style={[styles.header, styles.rowBetween]}>
             <Text style={styles.headerTitle}>СберУлыбка</Text>
+            {account && <Pressable accessibilityRole="button" accessibilityLabel="Мой профиль" onPress={() => router.push({ pathname: '/profile/[id]', params: { id: 'me' } })}><Avatar profile={account} size={44} /></Pressable>}
           </View>
           <View style={{display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
             <Text style={styles.headerTitle}>Моя неделя</Text>
-            <Text style={styles.data}>24 нояб. - 30 нояб.</Text>
+            <Text style={styles.data}>{new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</Text>
           </View>
 
           {/* Доля улыбок за неделю */}
           <View style={styles.mainContainer}>
             <View style={{ flex: 1 }}>
               <Text style={styles.containerTitle}>Доля улыбок за неделю</Text>
-              <View style={{ flexDirection: 'row', gap: 22 }}>
-                <ProgressCircle valueText="75%" progress={0.75} />
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <ProgressCircle valueText={home.percent + "%"} progress={home.percent / 100} />
                 <View>
-                  <Text style={styles.title}>5 из 7 оплат</Text>
+                  <Text style={styles.title}>{home.smiles} из {home.total} оплат</Text>
                   <Text style={styles.textP}>улыбкой за 7 дней</Text>
-                  <View style={{display: 'flex', flexDirection: 'row'}}>
+                  <View style={{display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                     <View style={styles.badge}>
                       <Image
                         source={require('@/assets/icons/svgs/fire.svg')}
                         style={styles.badgeIcon}
                         contentFit="contain"
                       />
-                      <Text style={styles.badgeText}>5 дней подряд</Text>
+                      <Text style={styles.badgeText}>Серия · {home.streak} дн.</Text>
                     </View>
                     <View style={styles.badge}>
                       <Image
@@ -88,7 +134,7 @@ export default function HomeScreen() {
                         style={styles.badgeIcon}
                         contentFit="contain"
                       />
-                      <Text style={styles.badgeText}>×2 · 1,00%</Text>
+                      <Text style={styles.badgeText}>×{home.multiplier} · {(0.5 * home.multiplier).toFixed(2).replace(".", ",")}%</Text>
                     </View>
                   </View>
                 </View>
@@ -102,7 +148,18 @@ export default function HomeScreen() {
               />
             </View>
           </View>
-          
+
+          <Text style={styles.cardTitle}>Демо терминала</Text>
+          <ButtonLink title="Демооплата улыбкой · 250 ₽" disabled={busy} onPress={() => refresh('smile')} />
+          <ButtonLink title="Демооплата картой · 250 ₽" variant="outline" disabled={busy} onPress={() => refresh('card')} />
+          {notice && <View style={[styles.challengeCard, { marginTop: 12 }]} accessibilityLiveRegion="polite">
+            <Text style={styles.cardTitle}>{notice.title}</Text>
+            <Text style={styles.challengeSubtitle}>{notice.body}</Text>
+            <ButtonLink title="Понятно" variant="outline" onPress={() => setNotice(null)} />
+          </View>}
+          <View style={{ height: 14 }} />
+          {!!error && <Text accessibilityRole="alert">{error}</Text>}
+          {!!error && <Text accessibilityRole="alert">{error}</Text>}
           {/* Задание недели */}
           <Text style={styles.headerTitle}>Задание недели</Text>
 
@@ -118,23 +175,29 @@ export default function HomeScreen() {
                 </View>
                 <View style={{ flexShrink: 1 }}>
                   <Text style={styles.cardTitle}>Челлендж «7 дней»</Text>
-                  <Text style={styles.challengeSubtitle}>Оба условия выполнены</Text>
+                  <Text style={styles.challengeSubtitle}>{Number(home.shareMet) + Number(home.qualified >= 5)} из 2 условий</Text>
                 </View>
               </View>
 
             </View>
 
-            <ProgressRow label="Доля улыбок от 70%" valueText="75%" progress={1} />
-            <ProgressRow label="Покупки улыбкой от 150 ₽" valueText="5 из 5" progress={1} />
+            <ProgressRow label="Доля улыбок от 70%" valueText={home.percent + "%"} progress={home.percent / 70} />
+            <ProgressRow label="Покупки улыбкой от 150 ₽" valueText={Math.min(home.qualified, 5) + " из 5"} progress={home.qualified / 5} />
 
             <View style={styles.challengeFooter}>
               <View style={styles.rewardRow}>
-                <Text style={styles.rewardIcon}></Text>
-                <Text style={styles.boldDarkText}></Text>
+
+                <Text style={styles.boldDarkText}>Шанс ×3 и 50 очков</Text>
               </View>
 
-              <TouchableOpacity style={styles.rulesButton} onPress={() => {}}>
-                <Text style={styles.rulesButtonText}>Условия</Text>
+              <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.rulesButton} onPress={() => {
+                if (home.canClaim) void refresh('claim');
+                else setDetail({
+                  title: home.challengeClaimed ? 'Награда получена' : 'Условия задания',
+                  body: 'Нужно оплатить улыбкой не менее 70% покупок за последние 7 дней и сделать 5 оплат улыбкой от 150 ₽. Награду можно получить один раз за календарную неделю.',
+                });
+              }}>
+                <Text style={styles.rulesButtonText}>{home.challengeClaimed ? 'Получено' : home.canClaim ? 'Забрать ×3' : 'Условия'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -146,7 +209,7 @@ export default function HomeScreen() {
               <Text style={styles.happyCheckDesc}>
                 Верните до 2 000 бонусов{'\n'}Спасибо за одну покупку
               </Text>
-              <TouchableOpacity style={styles.howItWorksBtn} onPress={() => {}}>
+              <TouchableOpacity accessibilityRole="button" style={styles.howItWorksBtn} onPress={() => setDetail({ title: 'Счастливый чек', body: 'За оплату улыбкой от 150 ₽ в акции можно получить до 2 000 бонусов Спасибо. В этом демо пример начисления доступен во вкладке «Бонусы».' })}>
                 <Text style={styles.boldDarkText}>Как это работает →</Text>
               </TouchableOpacity>
             </View>
@@ -167,16 +230,15 @@ export default function HomeScreen() {
           {/* История */}
           <View style={[styles.rowBetween, { marginBottom: 12, marginTop: 4 }]}>
             <Text style={[styles.headerTitle, { marginBottom: 0 }]}>История</Text>
-            <TouchableOpacity onPress={() => {}}>
+                        <TouchableOpacity accessibilityRole="button" onPress={() => setDetail({ title: 'История оплат', body: payments.map(item => item.title + ' · ' + item.amount + '\n' + item.meta).join('\n\n') || 'Покупок пока нет' })}>
               <Text style={styles.allLink}>Все ›</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.paymentsCard}>
-            {PAYMENTS.map((item, idx) => (
-              <View
-                key={item.id}
-                style={[styles.paymentRow, idx < PAYMENTS.length - 1 && styles.paymentDivider]}
+            {payments.slice(0, 3).map((item, idx) => (
+              <TouchableOpacity accessibilityRole="button" onPress={() => setDetail({ title: item.title, body: [item.meta, item.amount, item.status].join('\n') })} key={item.id}
+                style={[styles.paymentRow, idx < Math.min(payments.length, 3) - 1 && styles.paymentDivider]}
               >
                 <View style={styles.paymentIconBox}>
                   {item.icon}
@@ -191,11 +253,12 @@ export default function HomeScreen() {
                   <Text style={styles.paymentAmount}>{item.amount}</Text>
                   <Text style={styles.paymentStatus} numberOfLines={1}>{item.status}</Text>
                 </View>
-              </View>
+              </TouchableOpacity>
             ))}
           </View>
 
 
+        <DetailSheet detail={detail} onClose={() => setDetail(null)} />
         </SafeAreaView>
       </ScrollView>
     </ThemedView>
@@ -204,7 +267,6 @@ export default function HomeScreen() {
 
 const fontBold = 'OpenSans_700Bold';
 const fontRegular = 'OpenSans_400Regular';
-const darkGreenText = '#102B25';
 const greenAccent = '#148F2C';
 const softGreenBg = '#DCFCE7';
 

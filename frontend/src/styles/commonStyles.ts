@@ -2,7 +2,6 @@ import { StyleSheet } from 'react-native';
 
 const fontBold = 'OpenSans_700Bold';
 const fontRegular = 'OpenSans_400Regular';
-const darkGreenText = '#102B25';
 const greenAccent = '#148F2C';
 const softGreenBg = '#DCFCE7';
 

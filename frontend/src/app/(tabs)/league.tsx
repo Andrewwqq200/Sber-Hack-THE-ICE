@@ -1,10 +1,14 @@
+import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import React, { useState } from 'react';
+import { router } from 'expo-router';
+import { loadLeague, type Profile } from '@/api/home';
+import { useDemoData } from '@/hooks/use-demo-data';
+import { Avatar } from '@/components/demo-ui';
+import { ButtonLink } from '@/components/ui/button/Button';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ThemedView } from '@/components/themed-view';
 import { Image } from 'expo-image';
-import { GradientCard } from '@/components/ui/gradientCard';
-import { commonStyles } from '@/styles/commonStyles';
 
 interface FaqItem {
   id: string;
@@ -28,6 +32,12 @@ const FAQ_ITEMS: FaqItem[] = [
 ];
 
 export default function LeagueScreen() {
+  const { data: ranking, error, reload } = useDemoData(loadLeague);
+  const [visibleCount, setVisibleCount] = useState(5);
+  const me = ranking?.members.find(person => person.isMe);
+  const opens = (person: Profile) => () => router.push({ pathname: '/profile/[id]', params: { id: person.id } });
+  const leaders = ranking?.members.slice(0, visibleCount) ?? [];
+  const accounts = ranking?.members.filter(person => person.isAccount) ?? [];
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({
     prize: true,
     season: true,
@@ -38,17 +48,16 @@ export default function LeagueScreen() {
   };
 
   return (
-    <ThemedView style={commonStyles.container}>
-      <GradientCard/>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={commonStyles.scrollContent}>
-        <SafeAreaView style={commonStyles.safeArea}>
-          <View style={commonStyles.header}>
-            <Text style={commonStyles.headerTitle}>Лига улыбок</Text>
+    <ThemedView style={styles.container}><GradientCard />
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>Лига улыбок</Text>
           </View>
 
           <View style={styles.mainContainer}>
             <View style={styles.cardTopRow}>
-              <View style={commonStyles.badge}>
+              <View style={styles.badge}>
                 <Text style={styles.badgeText}>Личный рейтинг</Text>
               </View>
               <Image
@@ -58,16 +67,17 @@ export default function LeagueScreen() {
             </View>
 
             <View style={styles.cardContent}>
-              <Text style={[commonStyles.title, { fontSize: 25}]}>94-е место</Text>
-              <Text style={[commonStyles.textP, { fontSize: 14 }]}>200 очков среди 200 участников</Text>
+              <Text style={styles.title}>{me ? me.rank + '-е место' : 'Личный рейтинг'}</Text>
+              <Text style={styles.textP}>{me ? me.points + ' очков · ' + ranking?.size + ' участников' : error || 'Загружаем рейтинг…'}</Text>
+              {!!error && <ButtonLink title="Повторить" onPress={reload} />}
             </View>
 
-            <View style={{ flexDirection: 'row'}}>
-              <View style={commonStyles.badge}>
-                <Text style={commonStyles.badgeText}>До конца 6 дн. 1 ч.</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{ranking ? 'До ' + new Date(ranking.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' }) : 'Текущий сезон'}</Text>
               </View>
-              <View style={commonStyles.badge}>
-                <Text style={commonStyles.badgeText}>Сезон 14 дней</Text>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>Сезон 14 дней</Text>
               </View>
             </View>
           </View>
@@ -76,26 +86,22 @@ export default function LeagueScreen() {
           <View style={styles.surfaceCard}>
             <View style={styles.seasonHeader}>
               <Text style={styles.cardHeading}>Лидеры сезона</Text>
+              <Text style={styles.trophyEmoji}>🏆</Text>
             </View>
 
             <View style={styles.podiumRow}>
-              <View style={[styles.podiumSlot, styles.podiumSecond]}>
-                <Text style={styles.podiumRank}>2</Text>
-                <Text style={styles.podiumName} numberOfLines={1}>Елена С.</Text>
-                <Text style={styles.podiumScore}>650 оч.</Text>
-              </View>
-
-              <View style={[styles.podiumSlot, styles.podiumFirst]}>
-                <Text style={styles.podiumRank}>1</Text>
-                <Text style={styles.podiumName} numberOfLines={1}>Михаил В.</Text>
-                <Text style={styles.podiumScore}>750 оч.</Text>
-              </View>
-
-              <View style={[styles.podiumSlot, styles.podiumThird]}>
-                <Text style={styles.podiumRank}>3</Text>
-                <Text style={styles.podiumName} numberOfLines={1}>Анна К.</Text>
-                <Text style={styles.podiumScore}>600 оч.</Text>
-              </View>
+              {ranking && [1, 0, 2].map((index, column) => {
+                const person = ranking.members[index];
+                return (
+                  <TouchableOpacity key={person.id} accessibilityRole="button" accessibilityLabel={'Открыть профиль ' + person.name}
+                    onPress={opens(person)} style={[styles.podiumSlot, [styles.podiumSecond, styles.podiumFirst, styles.podiumThird][column]]}>
+                    <Avatar profile={person} />
+                    <Text style={styles.podiumRank}>{person.rank}</Text>
+                    <Text style={styles.podiumName} numberOfLines={1}>{person.name}</Text>
+                    <Text style={styles.podiumScore}>{person.points} оч.</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
 
@@ -104,34 +110,33 @@ export default function LeagueScreen() {
             <Text style={styles.sectionTitle}>Лидерборд</Text>
 
             <View style={styles.leaderboardCard}>
-              <View style={styles.leaderRow}>
-                <Text style={styles.leaderRank}>1</Text>
-                <Text style={styles.leaderName}>Михаил В.</Text>
-                <Text style={styles.leaderScore}>750 оч.</Text>
-              </View>
-              <View style={styles.separator} />
-
-              <View style={styles.leaderRow}>
-                <Text style={styles.leaderRank}>2</Text>
-                <Text style={styles.leaderName}>Елена С.</Text>
-                <Text style={styles.leaderScore}>650 оч.</Text>
-              </View>
-              <View style={styles.separator} />
-
-              <View style={styles.leaderRow}>
-                <Text style={styles.leaderRank}>3</Text>
-                <Text style={styles.leaderName}>Анна К.</Text>
-                <Text style={styles.leaderScore}>600 оч.</Text>
-              </View>
-
-              <View style={styles.myRow}>
-                <Text style={styles.leaderRank}>94</Text>
-                <Text style={[styles.leaderName, styles.myText]}>Вы</Text>
-                <Text style={[styles.leaderScore, styles.myText]}>200 оч.</Text>
-              </View>
+              {leaders.map((person, i) => <React.Fragment key={person.id}>
+                {i > 0 && <View style={styles.separator} />}
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Открыть профиль ' + person.name}
+                  onPress={opens(person)} style={person.isMe ? styles.myRow : styles.leaderRow}>
+                  <Text style={styles.leaderRank}>{person.rank}</Text>
+                  <Avatar profile={person} />
+                  <Text style={[styles.leaderName, { flex: 1 }, person.isMe && styles.myText]} numberOfLines={1}>{person.isMe ? 'Вы · ' : ''}{person.name}</Text>
+                  <Text style={styles.leaderScore}>{person.points} оч.</Text>
+                </TouchableOpacity>
+              </React.Fragment>)}
+              {!!ranking && visibleCount < ranking.size &&
+                <ButtonLink title="Показать ещё" variant="outline" onPress={() => setVisibleCount(count => count + 12)} />}
             </View>
           </View>
 
+          <View style={styles.leaderboardSection}>
+            <Text style={styles.sectionTitle}>Аккаунты участников</Text>
+            <View style={styles.leaderboardCard}>
+              {accounts.map(person => <TouchableOpacity key={person.id} accessibilityRole="button"
+                accessibilityLabel={'Открыть профиль ' + person.name} onPress={opens(person)} style={person.isMe ? styles.myRow : styles.leaderRow}>
+                <Text style={styles.leaderRank}>{person.rank}</Text><Avatar profile={person} />
+                <Text style={[styles.leaderName, { flex: 1 }]} numberOfLines={1}>{person.name}{person.isMe ? ' · Вы' : ''}</Text>
+                <Text style={styles.leaderScore}>{person.points} оч.</Text>
+              </TouchableOpacity>)}
+            </View>
+            <ButtonLink title="Обновить рейтинг" variant="outline" onPress={reload} />
+          </View>
           {/* Честная игра */}
           <View style={styles.fairPlayCard}>
             <Text style={styles.fairPlayTitle}>Честная игра</Text>
@@ -153,15 +158,15 @@ export default function LeagueScreen() {
                     activeOpacity={0.7}
                   >
                     <Text style={styles.faqQuestion}>{item.question}</Text>
-                    <Text style={styles.faqChevron}>{isOpen ? 'v' : '>'}</Text>
+                    <Text style={styles.faqChevron}>{isOpen ? '^' : '⌄'}</Text>
                   </TouchableOpacity>
                   {isOpen && <Text style={styles.faqAnswer}>{item.answer}</Text>}
                 </View>
               );
             })}
           </View>
-        </SafeAreaView>
-      </ScrollView>
+        </ScrollView>
+      </SafeAreaView>
     </ThemedView>
   );
 }

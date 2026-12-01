@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { router } from 'expo-router';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { ThemedView } from '@/components/themed-view';
@@ -8,6 +9,7 @@ import { commonStyles } from '@/styles/commonStyles';
 import { Image } from 'expo-image';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
+import { DetailSheet } from '@/components/demo-ui';
 
 type Category = 'all' | 'verified' | 'nearby' | 'groceries' | 'coffee' | 'pharmacy';
 
@@ -74,11 +76,12 @@ const buildMapHtml = (apiKey: string, points: CashPoint[]) => `<!DOCTYPE html>
 export default function MapScreen() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Category>('all');
+  const [selected, setSelected] = useState<CashPoint | null>(null);
 
   const points = useMemo(() => {
     const q = query.trim().toLowerCase();
     return POINTS.filter((p) => {
-      const okCat = filter === 'all' || (filter === 'verified' ? !!p.verifiedToday : p.category === filter);
+      const okCat = filter === 'all' || (filter === 'nearby' ? Number.parseInt(p.distance, 10) <= 350 : p.category === filter);
       const okQ = !q || p.title.toLowerCase().includes(q) || p.address.toLowerCase().includes(q);
       return okCat && okQ;
     });
@@ -121,16 +124,19 @@ export default function MapScreen() {
             })}
           </View>
 
-          <View style={s.mapBox}>
+          {Platform.OS !== 'web' && KEY ? <View style={s.mapBox}>
             <WebView source={{ html, baseUrl:'http://localhost' }} style={{ flex: 1 }} javaScriptEnabled domStorageEnabled originWhitelist={['*']} />
-          </View>
+          </View> : null}
+          {!points.length && <Text>Подходящих касс не найдено</Text>}
 
           {points.map((item) => (
             <Container key={item.id} title={item.title} description={`${item.address} · ${item.distance}` } icon={require('@/assets/icons/svgs/map.svg')}>
-              <ButtonLink title="Как добраться" variant="primary" />
+              <ButtonLink title="О кассе" variant="outline" onPress={() => setSelected(item)} />
             </Container>
           ))}
+          <ButtonLink title="Открыть демо терминала" onPress={() => router.navigate('/')} />
         </ScrollView>
+        <DetailSheet detail={selected && { title: selected.title, body: selected.address + ' · ' + selected.distance + '\n' + (selected.verifiedToday ? 'Проверено сегодня' : 'Проверка сегодня пока не подтверждена') }} onClose={() => setSelected(null)} />
       </SafeAreaView>
     </ThemedView>
   );
