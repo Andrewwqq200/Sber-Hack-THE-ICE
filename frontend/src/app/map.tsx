@@ -116,9 +116,6 @@ export default function MapScreen() {
 
           <View style={s.mapBox}>
             <WebView source={{ html, baseUrl:'http://localhost' }} style={{ flex: 1 }} javaScriptEnabled domStorageEnabled originWhitelist={['*']} />
-            <View style={s.badge}>
-              <Text style={s.badgeText}>Демонстрационные точки · Якутск</Text>
-            </View>
           </View>
 
           <Text style={s.h2}>Кассы рядом</Text>
