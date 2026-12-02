@@ -6,7 +6,7 @@ export class ApiError extends Error {
 }
 
 export type Method = 'smile' | 'card';
-export type PaymentNotice = { id: string; title: string; body: string };
+export type PaymentNotice = { id: string; title: string; body: string }; 
 export type Payment = {
   id: string; shop: string; amount: number; method: Method; paidAt: string; pending: number;
 };
@@ -27,9 +27,16 @@ export interface Profile {
   id: string; name: string; initials: string; color: string; city: string;
   rank: number; points: number; isMe: boolean; isAccount: boolean; streak: number | null; smiles: number | null;
 }
-export type League = { members: Profile[]; size: number; endsAt: string };
+export type League = { 
+  members: Profile[]; 
+  size: number; 
+  endsAt: string 
+};
 export type Account = Pick<Profile, 'id' | 'name' | 'initials' | 'color'>;
-type Session = { token: string; account: Account };
+type Session = { 
+  token: string; 
+  account: Account 
+};
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);

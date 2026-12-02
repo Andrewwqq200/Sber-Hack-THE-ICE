@@ -24,9 +24,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
           const person = await loadAccount();
           if (active) setAccount(person);
         }
-      } catch {
+      } 
+      catch {
         if (active) setApiToken(null);
-      } finally {
+      } 
+      finally {
         if (active) setReady(true);
       }
     }

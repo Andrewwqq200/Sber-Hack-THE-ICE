@@ -13,8 +13,6 @@ export async function showSystemNotice(notice: PaymentNotice) {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(channel, {
       name: 'Демооплаты СберУлыбки',
-      // SDK 58 exports the enum through a wildcard that eslint-plugin-import misses.
-      // eslint-disable-next-line import/namespace
       importance: Notifications.AndroidImportance.HIGH,
     });
   }

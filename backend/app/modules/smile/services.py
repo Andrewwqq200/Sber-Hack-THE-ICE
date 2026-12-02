@@ -55,16 +55,16 @@ async def dashboard(db, account_id, now=None):
         percent=round(100 * len(smiling) / len(week)) if week else 0, multiplier=multiplier,
         shareMet=share_met, challengeClaimed=claimed, canClaim=share_met and len(eligible) >= 5 and not claimed,
         history=[Payment(id=row["id"], shop=row["shop"], amount=row["amount"], method=row["method"],
-                         paidAt=row["paid_at"], pending=row["pending"]) for row in rows[:30]],
+        paidAt=row["paid_at"], pending=row["pending"]) for row in rows[:30]],
     )
 
 
 def payment_notification(operation_id, method):
     if method == "smile":
         return Notification(id=operation_id, title="Оплата улыбкой прошла",
-                            body="250 ₽ · Кофейня «Север». Оплата учтена в прогрессе.")
+        body="250 ₽ · Кофейня «Север». Оплата учтена в прогрессе.")
     return Notification(id=operation_id, title="На этой кассе можно улыбкой",
-                        body="250 ₽ оплачено картой. В следующий раз попробуйте улыбкой. За эту оплату очки не начислены.")
+    body="250 ₽ оплачено картой. В следующий раз попробуйте улыбкой. За эту оплату очки не начислены.")
 
 
 def season_window(now):
@@ -105,16 +105,16 @@ async def league(db, account_id):
         first_name = SYNTHETIC_NAMES[index % len(SYNTHETIC_NAMES)]
         last_initial = "БВГДЖЗКЛМНОПРС"[index // len(SYNTHETIC_NAMES)]
         members.append(Profile(id=f"participant-{index + 1}", name=f"{first_name} {last_initial}.",
-                               initials=first_name[0] + last_initial, color="#DEEDE5", rank=0,
-                               points=max(0, 400 - (index // 9) * POINTS)))
+            initials=first_name[0] + last_initial, color="#DEEDE5", rank=0,
+            points=max(0, 400 - (index // 9) * POINTS)))
     for record in await repository.league_accounts(db):
         key = record["id"]
         earned = eligible_season_payments(rows_by_account[key], start) + wins.get(key, 0)
         name = record["name"]
         members.append(Profile(id=str(key), name=name, initials=initials(name), color="#CFE9D3", rank=0,
-                               points=earned * POINTS, isMe=key == account_id, isAccount=True,
-                               streak=status.streak if key == account_id else None,
-                               smiles=status.smiles if key == account_id else None))
+            points=earned * POINTS, isMe=key == account_id, isAccount=True,
+            streak=status.streak if key == account_id else None,
+            smiles=status.smiles if key == account_id else None))
     members.sort(key=lambda member: (-member.points, member.id))
     for position, member in enumerate(members, 1):
         member.rank = position

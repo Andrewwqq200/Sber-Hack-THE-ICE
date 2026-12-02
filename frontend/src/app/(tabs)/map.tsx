@@ -13,6 +13,7 @@ import { DetailSheet } from '@/components/demo-ui';
 
 type Category = 'all' | 'verified' | 'nearby' | 'groceries' | 'coffee' | 'pharmacy';
 
+//точка кассы
 interface CashPoint {
   id: string;
   title: string;
@@ -87,6 +88,7 @@ export default function MapScreen() {
     });
   }, [query, filter]);
 
+  //для 2gis
   const html = useMemo(() => buildMapHtml(KEY, points), [points]);
 
   return (
@@ -124,9 +126,14 @@ export default function MapScreen() {
             })}
           </View>
 
-          {Platform.OS !== 'web' && KEY ? <View style={s.mapBox}>
+          {/* {Platform.OS !== 'web' && KEY ? <View style={s.mapBox}>
             <WebView source={{ html, baseUrl:'http://localhost' }} style={{ flex: 1 }} javaScriptEnabled domStorageEnabled originWhitelist={['*']} />
           </View> : null}
+          {!points.length && <Text>Подходящих касс не найдено</Text>} */}
+
+          <View style={s.mapBox}>
+            <WebView source={{ html, baseUrl:'http://localhost' }} style={{ flex: 1 }} javaScriptEnabled domStorageEnabled originWhitelist={['*']} />
+          </View>
           {!points.length && <Text>Подходящих касс не найдено</Text>}
 
           {points.map((item) => (

@@ -57,13 +57,14 @@ export default function LeagueScreen() {
 
           <View style={styles.mainContainer}>
             <View style={styles.cardTopRow}>
-              <View style={styles.badge}>
+              <View style={[styles.badge, {display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4}]}>
+                <Image
+                  source={require('@/assets/icons/svgs/cup.svg')}
+                  style={[styles.cupIcon, {width: 14, height: 14}]}
+                  contentFit="contain"
+                />
                 <Text style={styles.badgeText}>Личный рейтинг</Text>
               </View>
-              <Image
-                source={require('@/assets/icons/svgs/cup.svg')}
-                style={styles.cupIcon}
-              />
             </View>
 
             <View style={styles.cardContent}>
@@ -73,10 +74,20 @@ export default function LeagueScreen() {
             </View>
 
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{ranking ? 'До ' + new Date(ranking.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' }) : 'Текущий сезон'}</Text>
+              <View style={[styles.badge, {display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4}]}>
+                <Image
+                  source={require('@/assets/icons/svgs/clock.svg')}
+                  style={{width: 14, height: 14}}
+                  contentFit="contain"
+                />
+                <Text style={styles.badgeText}>{ranking ? 'До ' + new Date(ranking.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long'}) : 'Текущий сезон'}</Text>
               </View>
-              <View style={styles.badge}>
+              <View style={[styles.badge, {display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4}]}>
+                <Image
+                  source={require('@/assets/icons/svgs/calendar.svg')}
+                  style={{width: 14, height: 14}}
+                  contentFit="contain"
+                />
                 <Text style={styles.badgeText}>Сезон 14 дней</Text>
               </View>
             </View>
@@ -86,7 +97,10 @@ export default function LeagueScreen() {
           <View style={styles.surfaceCard}>
             <View style={styles.seasonHeader}>
               <Text style={styles.cardHeading}>Лидеры сезона</Text>
-              <Text style={styles.trophyEmoji}>🏆</Text>
+              <Image
+                source={require('@/assets/icons/svgs/cup.svg')}
+                style={styles.cupIcon}
+              />
             </View>
 
             <View style={styles.podiumRow}>
@@ -203,10 +217,10 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   badgeText: { color: '#1c492b', fontFamily: fontBold, fontSize: 12 },
-  cupIcon: { width: 36, height: 36, tintColor: '#ffffff' },
+  cupIcon: { width: 20, height: 20},
   cardContent: { marginBottom: 16 },
-  title: { fontFamily: fontBold, fontSize: 38, color: '#ffffff', marginBottom: 4 },
-  textP: { fontFamily: fontRegular, fontSize: 14, color: '#B8D9C7' },
+  title: { fontFamily: fontBold, fontSize: 38, color: '#000000', marginBottom: 4 },
+  textP: { fontFamily: fontRegular, fontSize: 14, color: '#000000' },
 
   surfaceCard: {
     backgroundColor: '#FFFFFF',
