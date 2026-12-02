@@ -11,4 +11,3 @@ def upgrade():
 
 def downgrade():
     op.drop_table("smile_payments")
-

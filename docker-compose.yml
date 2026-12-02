@@ -1,22 +1,24 @@
+name: smile-accounts
+
 services:
   db:
-    image: postgres:18
+    image: postgres:16
     environment:
-      POSTGRES_USER: smile
-      POSTGRES_PASSWORD: local-smile-demo
-      POSTGRES_DB: smile
+      POSTGRES_USER: smile_user
+      POSTGRES_PASSWORD: smile_password
+      POSTGRES_DB: smile_db
     volumes:
-      - smile_data:/var/lib/postgresql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "smile", "-d", "smile"]
-      interval: 2s
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "smile_user", "-d", "smile_db"]
+      interval: 3s
       timeout: 3s
-      retries: 30
+      retries: 20
 
   api:
     build: ./backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://smile:local-smile-demo@db:5432/smile
+      DATABASE_URL: postgresql+asyncpg://smile_user:smile_password@db:5432/smile_db
     depends_on:
       db:
         condition: service_healthy
@@ -33,7 +35,7 @@ services:
       args:
         EXPO_PUBLIC_DGIS_API_KEY: ${EXPO_PUBLIC_DGIS_API_KEY:-}
     ports:
-      - "127.0.0.1:${SMILE_WEB_PORT:-8080}:80"
+      - "${SMILE_WEB_HOST:-127.0.0.1}:${SMILE_WEB_PORT:-8280}:80"
     depends_on:
       api:
         condition: service_healthy
@@ -43,5 +45,13 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+
 volumes:
-  smile_data:
+  postgres_data:
+  redis_data:

@@ -20,37 +20,46 @@ export const Container: React.FC<ContainerProps> = ({
 
   return (
     <View style={[styles.card, style]}>
-      {icon && (
-        <View style={styles.iconWrapper}>
-          <Image
-            source={icon}
-            style={styles.icon}
-            contentFit="contain"
-          />
-        </View>
-      )}
-
-      <View style={styles.textWrapper}>
-        <Text style={styles.title}>{title}</Text>
-        
-        {description && (
-          <Text style={styles.description}>{description}</Text>
-        )}
-
-        {children && (
-          <View style={styles.childrenWrapper}>
-            {children}
+      <View style={styles.cardTop}>
+        {icon && (
+          <View style={styles.iconWrapper}>
+            <Image
+              source={icon}
+              style={styles.icon}
+              contentFit="contain"
+            />
           </View>
         )}
+
+        <View style={styles.textWrapper}>
+          <Text style={styles.title}>{title}</Text>
+          
+          {description && (
+            <Text style={styles.description}>{description}</Text>
+          )}
+
+          {/* {children && (
+            <View style={styles.childrenWrapper}>
+              {children}
+            </View>
+          )} */}
+        </View>
       </View>
+      <View>
+        {children && (
+            <View style={styles.childrenWrapper}>
+              {children}
+            </View>
+        )}
+      </View>
+
     </View>
+    
   );
 };
 
 const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+  card:{
     backgroundColor: '#FFFFFF',
     padding: 16,
     marginBottom: 12,
@@ -63,6 +72,10 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  cardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
   icon: {
     width: 24,
     height: 24,
@@ -70,7 +83,7 @@ const styles = StyleSheet.create({
   iconWrapper: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 13,
     backgroundColor: '#DDF4E6',
     justifyContent: 'center',
     alignItems: 'center',
@@ -83,12 +96,11 @@ const styles = StyleSheet.create({
     fontFamily: 'OpenSans_700Bold',
     fontSize: 21,
     color: '#102B25',
-    marginBottom: 6,
   },
   description: {
-    fontSize: 12,
+    fontSize: 14,
     lineHeight: 20,
-    color: '#14684D',
+    color: '#000000',
   },
   childrenWrapper: {
     marginTop: 12,

@@ -29,6 +29,9 @@ export default function AppTabs() {
           <TabTrigger name="bonuses" href="/bonuses" asChild>
             <TabButton>Бонусы</TabButton>
           </TabTrigger>
+          <TabTrigger name="trust" href="/trust" asChild>
+            <TabButton>Доверие</TabButton>
+          </TabTrigger>
         </CustomTabList>
       </TabList>
     </Tabs>

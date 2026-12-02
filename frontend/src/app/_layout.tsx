@@ -1,12 +1,28 @@
-import { DefaultTheme, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, OpenSans_400Regular, OpenSans_600SemiBold, OpenSans_700Bold, } from '@expo-google-fonts/open-sans';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { SessionProvider, useSession } from '@/services/session';
 import { useEffect } from 'react';
 
 SplashScreen.preventAutoHideAsync();
+
+function Routes() {
+  const { account, ready } = useSession();
+  if (!ready) return null;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={!!account}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="profile/[id]" />
+      </Stack.Protected>
+      <Stack.Protected guard={!account}>
+        <Stack.Screen name="login" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
 
 export default function TabLayout() {
   // const colorScheme = useColorScheme();
@@ -28,7 +44,7 @@ export default function TabLayout() {
     // <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
     <ThemeProvider value={DefaultTheme}>
     <AnimatedSplashOverlay />
-      <AppTabs />
+      <SessionProvider><Routes /></SessionProvider>
     </ThemeProvider>
   );
 }

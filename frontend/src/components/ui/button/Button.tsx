@@ -37,6 +37,9 @@ export const ButtonLink: React.FC<ButtonProps> = ({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.base,
@@ -88,7 +91,7 @@ const styles = StyleSheet.create({
   },
   // Варианты оформления
   primary: {
-    backgroundColor: '#14684D',
+    backgroundColor: '#148F2C',
   },
   secondary: {
     backgroundColor: '#D7FC79',

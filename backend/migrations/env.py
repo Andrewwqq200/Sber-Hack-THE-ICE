@@ -1,6 +1,6 @@
 import asyncio
 from alembic import context
-from db import engine
+from app.core.db import engine
 
 def migrate(connection):
     context.configure(connection=connection)
@@ -13,4 +13,3 @@ async def main():
     await engine.dispose()
 
 asyncio.run(main())
-

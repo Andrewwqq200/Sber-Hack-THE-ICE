@@ -1,4 +1,10 @@
+import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import React, { useState } from 'react';
+import { router } from 'expo-router';
+import { loadLeague, type Profile } from '@/api/home';
+import { useDemoData } from '@/hooks/use-demo-data';
+import { Avatar } from '@/components/demo-ui';
+import { ButtonLink } from '@/components/ui/button/Button';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ThemedView } from '@/components/themed-view';
@@ -26,6 +32,12 @@ const FAQ_ITEMS: FaqItem[] = [
 ];
 
 export default function LeagueScreen() {
+  const { data: ranking, error, reload } = useDemoData(loadLeague);
+  const [visibleCount, setVisibleCount] = useState(5);
+  const me = ranking?.members.find(person => person.isMe);
+  const opens = (person: Profile) => () => router.push({ pathname: '/profile/[id]', params: { id: person.id } });
+  const leaders = ranking?.members.slice(0, visibleCount) ?? [];
+  const accounts = ranking?.members.filter(person => person.isAccount) ?? [];
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({
     prize: true,
     season: true,
@@ -36,7 +48,7 @@ export default function LeagueScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
+    <ThemedView style={styles.container}><GradientCard />
       <SafeAreaView style={styles.safeArea}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           <View style={styles.header}>
@@ -55,13 +67,14 @@ export default function LeagueScreen() {
             </View>
 
             <View style={styles.cardContent}>
-              <Text style={styles.title}>94-е место</Text>
-              <Text style={styles.textP}>200 очков · 200 участников вашего темпа</Text>
+              <Text style={styles.title}>{me ? me.rank + '-е место' : 'Личный рейтинг'}</Text>
+              <Text style={styles.textP}>{me ? me.points + ' очков · ' + ranking?.size + ' участников' : error || 'Загружаем рейтинг…'}</Text>
+              {!!error && <ButtonLink title="Повторить" onPress={reload} />}
             </View>
 
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={styles.badge}>
-                <Text style={styles.badgeText}>До конца 6 дн. 1 ч.</Text>
+                <Text style={styles.badgeText}>{ranking ? 'До ' + new Date(ranking.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' }) : 'Текущий сезон'}</Text>
               </View>
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>Сезон 14 дней</Text>
@@ -77,23 +90,18 @@ export default function LeagueScreen() {
             </View>
 
             <View style={styles.podiumRow}>
-              <View style={[styles.podiumSlot, styles.podiumSecond]}>
-                <Text style={styles.podiumRank}>2</Text>
-                <Text style={styles.podiumName} numberOfLines={1}>Елена С.</Text>
-                <Text style={styles.podiumScore}>650 оч.</Text>
-              </View>
-
-              <View style={[styles.podiumSlot, styles.podiumFirst]}>
-                <Text style={styles.podiumRank}>1</Text>
-                <Text style={styles.podiumName} numberOfLines={1}>Михаил В.</Text>
-                <Text style={styles.podiumScore}>750 оч.</Text>
-              </View>
-
-              <View style={[styles.podiumSlot, styles.podiumThird]}>
-                <Text style={styles.podiumRank}>3</Text>
-                <Text style={styles.podiumName} numberOfLines={1}>Анна К.</Text>
-                <Text style={styles.podiumScore}>600 оч.</Text>
-              </View>
+              {ranking && [1, 0, 2].map((index, column) => {
+                const person = ranking.members[index];
+                return (
+                  <TouchableOpacity key={person.id} accessibilityRole="button" accessibilityLabel={'Открыть профиль ' + person.name}
+                    onPress={opens(person)} style={[styles.podiumSlot, [styles.podiumSecond, styles.podiumFirst, styles.podiumThird][column]]}>
+                    <Avatar profile={person} />
+                    <Text style={styles.podiumRank}>{person.rank}</Text>
+                    <Text style={styles.podiumName} numberOfLines={1}>{person.name}</Text>
+                    <Text style={styles.podiumScore}>{person.points} оч.</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
 
@@ -102,34 +110,33 @@ export default function LeagueScreen() {
             <Text style={styles.sectionTitle}>Лидерборд</Text>
 
             <View style={styles.leaderboardCard}>
-              <View style={styles.leaderRow}>
-                <Text style={styles.leaderRank}>1</Text>
-                <Text style={styles.leaderName}>Михаил В.</Text>
-                <Text style={styles.leaderScore}>750 оч.</Text>
-              </View>
-              <View style={styles.separator} />
-
-              <View style={styles.leaderRow}>
-                <Text style={styles.leaderRank}>2</Text>
-                <Text style={styles.leaderName}>Елена С.</Text>
-                <Text style={styles.leaderScore}>650 оч.</Text>
-              </View>
-              <View style={styles.separator} />
-
-              <View style={styles.leaderRow}>
-                <Text style={styles.leaderRank}>3</Text>
-                <Text style={styles.leaderName}>Анна К.</Text>
-                <Text style={styles.leaderScore}>600 оч.</Text>
-              </View>
-
-              <View style={styles.myRow}>
-                <Text style={styles.leaderRank}>94</Text>
-                <Text style={[styles.leaderName, styles.myText]}>Вы</Text>
-                <Text style={[styles.leaderScore, styles.myText]}>200 оч.</Text>
-              </View>
+              {leaders.map((person, i) => <React.Fragment key={person.id}>
+                {i > 0 && <View style={styles.separator} />}
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Открыть профиль ' + person.name}
+                  onPress={opens(person)} style={person.isMe ? styles.myRow : styles.leaderRow}>
+                  <Text style={styles.leaderRank}>{person.rank}</Text>
+                  <Avatar profile={person} />
+                  <Text style={[styles.leaderName, { flex: 1 }, person.isMe && styles.myText]} numberOfLines={1}>{person.isMe ? 'Вы · ' : ''}{person.name}</Text>
+                  <Text style={styles.leaderScore}>{person.points} оч.</Text>
+                </TouchableOpacity>
+              </React.Fragment>)}
+              {!!ranking && visibleCount < ranking.size &&
+                <ButtonLink title="Показать ещё" variant="outline" onPress={() => setVisibleCount(count => count + 12)} />}
             </View>
           </View>
 
+          <View style={styles.leaderboardSection}>
+            <Text style={styles.sectionTitle}>Аккаунты участников</Text>
+            <View style={styles.leaderboardCard}>
+              {accounts.map(person => <TouchableOpacity key={person.id} accessibilityRole="button"
+                accessibilityLabel={'Открыть профиль ' + person.name} onPress={opens(person)} style={person.isMe ? styles.myRow : styles.leaderRow}>
+                <Text style={styles.leaderRank}>{person.rank}</Text><Avatar profile={person} />
+                <Text style={[styles.leaderName, { flex: 1 }]} numberOfLines={1}>{person.name}{person.isMe ? ' · Вы' : ''}</Text>
+                <Text style={styles.leaderScore}>{person.points} оч.</Text>
+              </TouchableOpacity>)}
+            </View>
+            <ButtonLink title="Обновить рейтинг" variant="outline" onPress={reload} />
+          </View>
           {/* Честная игра */}
           <View style={styles.fairPlayCard}>
             <Text style={styles.fairPlayTitle}>Честная игра</Text>
@@ -167,7 +174,7 @@ export default function LeagueScreen() {
 const fontBold = 'OpenSans_700Bold';
 const fontRegular = 'OpenSans_400Regular';
 const darkText = '#102B25';
-const greenAccent = '#15803D';
+const greenAccent = '#148F2C';
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
@@ -180,7 +187,7 @@ const styles = StyleSheet.create({
     padding: 20,
     marginBottom: 16,
     borderRadius: 24,
-    backgroundColor: '#0b4233',
+    backgroundColor: '#ffffff',
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -220,7 +227,7 @@ const styles = StyleSheet.create({
   podiumRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 8,
+    gap: 4,
   },
   podiumSlot: {
     flex: 1,
@@ -229,9 +236,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     alignItems: 'center',
   },
-  podiumSecond: { backgroundColor: '#F1F3F2', minHeight: 112, justifyContent: 'center' },
-  podiumFirst: { backgroundColor: '#FDE9A9', minHeight: 136, justifyContent: 'center' },
-  podiumThird: { backgroundColor: '#F9E7DC', minHeight: 102, justifyContent: 'center' },
+  podiumSecond: { backgroundColor: '#EFF2ED', minHeight: 112, justifyContent: 'center' },
+  podiumFirst: { backgroundColor: '#FFE298', minHeight: 136, justifyContent: 'center' },
+  podiumThird: { backgroundColor: '#F8E7DB', minHeight: 102, justifyContent: 'center' },
   podiumRank: { fontFamily: fontBold, fontSize: 16, color: darkText, marginBottom: 4 },
   podiumName: { fontFamily: fontBold, fontSize: 14, color: darkText, marginBottom: 2 },
   podiumScore: { fontFamily: fontRegular, fontSize: 13, color: '#475569' },
@@ -252,7 +259,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     paddingHorizontal: 12,
-    backgroundColor: '#E2F4EC',
+    backgroundColor: '#E6F3DC',
     borderRadius: 16,
     marginTop: 8,
   },
@@ -263,15 +270,13 @@ const styles = StyleSheet.create({
   separator: { height: 1, backgroundColor: '#E8ECEB', width: '100%' },
 
   fairPlayCard: {
-    backgroundColor: '#EAF6EC',
+    backgroundColor: '#ffffff',
     borderRadius: 20,
     padding: 16,
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#CFE8D3',
   },
-  fairPlayTitle: { fontFamily: fontBold, fontSize: 15, color: greenAccent, marginBottom: 4 },
-  fairPlayText: { fontFamily: fontRegular, fontSize: 14, lineHeight: 20, color: '#274437' },
+  fairPlayTitle: { fontFamily: fontBold, fontSize: 15, color: '#000', marginBottom: 4 },
+  fairPlayText: { fontFamily: fontRegular, fontSize: 14, lineHeight: 20, color: '#000000' },
 
   faqHeader: {
     flexDirection: 'row',
