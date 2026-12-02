@@ -1,4 +1,3 @@
-"""Run against a fresh demo stack. Writes test purchases and a test account."""
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor

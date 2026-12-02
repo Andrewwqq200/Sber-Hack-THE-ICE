@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ThemedView } from '@/components/themed-view';
 import { Image } from 'expo-image';
+import { formatReward, getLeagueReward, LEAGUE_REWARD_DESCRIPTION } from '@/constants/league-rewards';
 
 interface FaqItem {
   id: string;
@@ -20,8 +21,7 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'prize',
     question: 'Как делится призовый фонд?',
-    answer:
-      'Первое место получает 50% фонда мини-лиги, второе — 30%, третье — 20%. Личный лимит призов лиги — 4 000 бонусов Спасибо в год.',
+    answer: LEAGUE_REWARD_DESCRIPTION,
   },
   {
     id: 'season',
@@ -42,6 +42,9 @@ export default function LeagueScreen() {
     prize: true,
     season: true,
   });
+
+  const rewardOf = (person: Profile) => getLeagueReward(person.rank, person.points);
+  const myReward = me ? rewardOf(me) : 0;
 
   const toggleFaq = (id: string) => {
     setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -70,6 +73,7 @@ export default function LeagueScreen() {
             <View style={styles.cardContent}>
               <Text style={styles.title}>{me ? me.rank + '-е место' : 'Личный рейтинг'}</Text>
               <Text style={styles.textP}>{me ? me.points + ' очков · ' + ranking?.size + ' участников' : error || 'Загружаем рейтинг…'}</Text>
+              {!!me && myReward > 0 && <Text style={styles.myReward}>Награда сейчас: {formatReward(myReward)}</Text>}
               {!!error && <ButtonLink title="Повторить" onPress={reload} />}
             </View>
 
@@ -113,6 +117,7 @@ export default function LeagueScreen() {
                     <Text style={styles.podiumRank}>{person.rank}</Text>
                     <Text style={styles.podiumName} numberOfLines={1}>{person.name}</Text>
                     <Text style={styles.podiumScore}>{person.points} оч.</Text>
+                    {rewardOf(person) > 0 && <Text style={styles.podiumReward}>{formatReward(rewardOf(person))}</Text>}
                   </TouchableOpacity>
                 );
               })}
@@ -131,7 +136,10 @@ export default function LeagueScreen() {
                   <Text style={styles.leaderRank}>{person.rank}</Text>
                   <Avatar profile={person} />
                   <Text style={[styles.leaderName, { flex: 1 }, person.isMe && styles.myText]} numberOfLines={1}>{person.isMe ? 'Вы · ' : ''}{person.name}</Text>
-                  <Text style={styles.leaderScore}>{person.points} оч.</Text>
+                  <View style={styles.scoreColumn}>
+                    <Text style={styles.leaderScore}>{person.points} оч.</Text>
+                    {rewardOf(person) > 0 && <Text style={styles.rewardBadge}>{formatReward(rewardOf(person))}</Text>}
+                  </View>
                 </TouchableOpacity>
               </React.Fragment>)}
               {!!ranking && visibleCount < ranking.size &&
@@ -146,7 +154,10 @@ export default function LeagueScreen() {
                 accessibilityLabel={'Открыть профиль ' + person.name} onPress={opens(person)} style={person.isMe ? styles.myRow : styles.leaderRow}>
                 <Text style={styles.leaderRank}>{person.rank}</Text><Avatar profile={person} />
                 <Text style={[styles.leaderName, { flex: 1 }]} numberOfLines={1}>{person.name}{person.isMe ? ' · Вы' : ''}</Text>
-                <Text style={styles.leaderScore}>{person.points} оч.</Text>
+                <View style={styles.scoreColumn}>
+                    <Text style={styles.leaderScore}>{person.points} оч.</Text>
+                    {rewardOf(person) > 0 && <Text style={styles.rewardBadge}>{formatReward(rewardOf(person))}</Text>}
+                  </View>
               </TouchableOpacity>)}
             </View>
             <ButtonLink title="Обновить рейтинг" variant="outline" onPress={reload} />
@@ -281,6 +292,19 @@ const styles = StyleSheet.create({
   leaderName: { fontFamily: 'OpenSans_600SemiBold', fontSize: 16, color: darkText, flex: 1 },
   leaderScore: { fontFamily: fontRegular, fontSize: 14, color: '#506761' },
   myText: { color: darkText, fontFamily: fontBold },
+  scoreColumn: { alignItems: 'flex-end', gap: 4 },
+  rewardBadge: {
+    fontFamily: fontBold,
+    fontSize: 11,
+    color: '#1c492b',
+    backgroundColor: '#d8f7a6',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  podiumReward: { fontFamily: fontBold, fontSize: 11, color: greenAccent, marginTop: 4, textAlign: 'center' },
+  myReward: { fontFamily: fontBold, fontSize: 14, color: greenAccent, marginTop: 6 },
   separator: { height: 1, backgroundColor: '#E8ECEB', width: '100%' },
 
   fairPlayCard: {

@@ -25,7 +25,7 @@ function Routes() {
 }
 
 export default function TabLayout() {
-  // const colorScheme = useColorScheme();
+
 
   const [loaded, error] = useFonts({
     OpenSans_400Regular,

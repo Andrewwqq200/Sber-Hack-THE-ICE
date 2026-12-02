@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { Image } from 'expo-image';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import { DetailSheet } from '@/components/demo-ui';
+import * as Location from 'expo-location';
 
 type Category = 'all' | 'verified' | 'nearby' | 'groceries' | 'coffee' | 'pharmacy';
 
@@ -18,7 +19,6 @@ interface CashPoint {
   id: string;
   title: string;
   address: string;
-  distance: string;
   category: Exclude<Category, 'all'>;
   coords: [number, number];
   verifiedToday?: boolean;
@@ -35,12 +35,28 @@ const FILTERS: { id: Category; label: string }[] = [
 ];
 
 const POINTS: CashPoint[] = [
-  { id: '1', title: 'Кофейня «Север»', address: 'ул. Кирова, 18', distance: '180 м', category: 'coffee', coords: [129.7324, 62.0281], verifiedToday: true },
-  { id: '2', title: 'Магазин «Город»', address: 'пр. Ленина, 25', distance: '420 м', category: 'groceries', coords: [129.7362, 62.0296], verifiedToday: true },
-  { id: '3', title: 'Аптека у сквера', address: 'ул. Кирова, 24', distance: '310 м', category: 'pharmacy', coords: [129.7348, 62.0272] },
+  { id: '1', title: 'Кофейня «Север»', address: 'ул. Кирова, 18', category: 'coffee', coords: [129.7324, 62.0281], verifiedToday: true },
+  { id: '2', title: 'Магазин «Город»', address: 'пр. Ленина, 25', category: 'groceries', coords: [129.7362, 62.0296], verifiedToday: true },
+  { id: '3', title: 'Аптека у сквера', address: 'ул. Кирова, 24', category: 'pharmacy', coords: [129.7348, 62.0272] },
 ];
 
-const buildMapHtml = (apiKey: string, points: CashPoint[]) => `<!DOCTYPE html>
+const NEARBY_RADIUS_M = 300;
+
+type PointWithDistance = CashPoint & { distanceM: number | null };
+
+// Расстояние между двумя точками [lng, lat] по формуле гаверсинуса, в метрах.
+function distanceMeters([lng1, lat1]: [number, number], [lng2, lat2]: [number, number]) {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+const formatDistance = (m: number | null) =>
+  m == null ? '—' : m < 1000 ? Math.round(m / 10) * 10 + ' м' : (m / 1000).toFixed(1).replace('.', ',') + ' км';
+
+const buildMapHtml = (apiKey: string, points: CashPoint[], userLocation: [number, number] | null, nearestId: string | null) => `<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
@@ -48,6 +64,7 @@ const buildMapHtml = (apiKey: string, points: CashPoint[]) => `<!DOCTYPE html>
   <style>
     html, body, #map { margin: 0; width: 100%; height: 100%; overflow: hidden; }
     .pin { width: 32px; height: 32px; border-radius: 16px 16px 16px 2px; transform: rotate(-45deg); background: #14684d; border: 2px solid #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+    .pin.nearest { background: #F5A623; width: 40px; height: 40px; border-radius: 20px 20px 20px 2px; }
     .pin span { transform: rotate(45deg); color: #fff; font-size: 12px; font-weight: 700; }
   </style>
   <script src="https://mapgl.2gis.com/api/js/v1"></script>
@@ -57,7 +74,7 @@ const buildMapHtml = (apiKey: string, points: CashPoint[]) => `<!DOCTYPE html>
   <script>
     const pts = ${JSON.stringify(points)};
     const map = new mapgl.Map('map', {
-      center: pts[0]?.coords || [129.7335, 62.0281],
+      center: ${JSON.stringify(userLocation)} || pts[0]?.coords || [129.7335, 62.0281],
       zoom: 15,
       pitch: 45,
       key: ${JSON.stringify(apiKey)},
@@ -65,11 +82,42 @@ const buildMapHtml = (apiKey: string, points: CashPoint[]) => `<!DOCTYPE html>
       style: '8780eed4-0428-4982-b615-aa6cf04d8f5f',
       styleState: { immersiveRoadsOn: true },
     });
+    const userLocation = ${JSON.stringify(userLocation)};
+
+    if (userLocation) {
+      const el = document.createElement('div');
+
+      el.style.width = '18px';
+      el.style.height = '18px';
+      el.style.background = '#4285F4';
+      el.style.border = '3px solid white';
+      el.style.borderRadius = '50%';
+      el.style.boxShadow = '0 0 8px rgba(0,0,0,0.4)';
+
+      new mapgl.HtmlMarker(map, {
+        coordinates: userLocation,
+        html: el
+      });
+    }
+
     pts.forEach((pt) => {
       const el = document.createElement('div');
-      el.innerHTML = '<div class="pin" title="' + pt.title + '"><span>•</span></div>';
+      const cls = pt.id === ${JSON.stringify(nearestId)} ? 'pin nearest' : 'pin';
+      el.innerHTML = '<div class="' + cls + '" title="' + pt.title + '"><span>•</span></div>';
       new mapgl.HtmlMarker(map, { coordinates: pt.coords, html: el.firstChild });
     });
+
+    // Показываем одновременно меня и ближайшую кассу.
+    const nearest = pts.find((pt) => pt.id === ${JSON.stringify(nearestId)});
+    if (userLocation && nearest) {
+      map.fitBounds(
+        {
+          southWest: [Math.min(userLocation[0], nearest.coords[0]), Math.min(userLocation[1], nearest.coords[1])],
+          northEast: [Math.max(userLocation[0], nearest.coords[0]), Math.max(userLocation[1], nearest.coords[1])],
+        },
+        { padding: { top: 60, bottom: 60, left: 60, right: 60 } },
+      );
+    }
   </script>
 </body>
 </html>`;
@@ -77,19 +125,57 @@ const buildMapHtml = (apiKey: string, points: CashPoint[]) => `<!DOCTYPE html>
 export default function MapScreen() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Category>('all');
-  const [selected, setSelected] = useState<CashPoint | null>(null);
+  const [selected, setSelected] = useState<PointWithDistance | null>(null);
+  const [locationPermission, setLocationPermission] = useState(false);
+  const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
+
+  // Все точки с расстоянием от меня, отсортированные по удалённости.
+  const withDistance = useMemo<PointWithDistance[]>(() => {
+    const list = POINTS.map((p) => ({ ...p, distanceM: userLocation ? distanceMeters(userLocation, p.coords) : null }));
+    return userLocation ? list.sort((a, b) => a.distanceM! - b.distanceM!) : list;
+  }, [userLocation]);
+
+  const nearest = userLocation ? withDistance[0] ?? null : null;
 
   const points = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return POINTS.filter((p) => {
-      const okCat = filter === 'all' || (filter === 'nearby' ? Number.parseInt(p.distance, 10) <= 350 : p.category === filter);
+    return withDistance.filter((p) => {
+      const okCat =
+        filter === 'all' ||
+        (filter === 'nearby' ? p.distanceM != null && p.distanceM <= NEARBY_RADIUS_M : p.category === filter);
       const okQ = !q || p.title.toLowerCase().includes(q) || p.address.toLowerCase().includes(q);
       return okCat && okQ;
     });
-  }, [query, filter]);
+  }, [withDistance, query, filter]);
+
+  useEffect(() => {
+    async function getLocation() {
+      try{
+        const { status } = await Location.requestForegroundPermissionsAsync();
+
+        if (status !== 'granted') {
+          return;
+        }
+
+        setLocationPermission(true);
+
+        const location = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        });
+
+        setUserLocation([
+          location.coords.longitude,
+          location.coords.latitude
+        ]);
+      } catch (error) {
+        console.error('Ошибка получения геолокации:', error);
+      }
+    }
+    getLocation();
+  }, []);
 
   //для 2gis
-  const html = useMemo(() => buildMapHtml(KEY, points), [points]);
+  const html = useMemo(() => buildMapHtml(KEY, points, userLocation, nearest?.id ?? null), [points, userLocation, nearest]);
 
   return (
     <ThemedView style={s.container}>
@@ -136,14 +222,24 @@ export default function MapScreen() {
           </View>
           {!points.length && <Text>Подходящих касс не найдено</Text>}
 
+          {nearest ? (
+            <Container title={'Ближайшая касса: ' + nearest.title} description={`${nearest.address} · ${formatDistance(nearest.distanceM)}`} icon={require('@/assets/icons/svgs/map.svg')}>
+              <ButtonLink title="О кассе" onPress={() => setSelected(nearest)} />
+            </Container>
+          ) : (
+            <Text style={s.hint}>
+              {locationPermission ? 'Определяем ваше местоположение…' : 'Разрешите доступ к геолокации, чтобы найти ближайшую кассу.'}
+            </Text>
+          )}
+
           {points.map((item) => (
-            <Container key={item.id} title={item.title} description={`${item.address} · ${item.distance}` } icon={require('@/assets/icons/svgs/map.svg')}>
+            <Container key={item.id} title={item.title} description={`${item.address} · ${formatDistance(item.distanceM)}` } icon={require('@/assets/icons/svgs/map.svg')}>
               <ButtonLink title="О кассе" variant="outline" onPress={() => setSelected(item)} />
             </Container>
           ))}
           <ButtonLink title="Открыть демо терминала" onPress={() => router.navigate('/')} />
         </ScrollView>
-        <DetailSheet detail={selected && { title: selected.title, body: selected.address + ' · ' + selected.distance + '\n' + (selected.verifiedToday ? 'Проверено сегодня' : 'Проверка сегодня пока не подтверждена') }} onClose={() => setSelected(null)} />
+        <DetailSheet detail={selected && { title: selected.title, body: selected.address + ' · ' + formatDistance(selected.distanceM) + '\n' + (selected.verifiedToday ? 'Проверено сегодня' : 'Проверка сегодня пока не подтверждена') }} onClose={() => setSelected(null)} />
       </SafeAreaView>
     </ThemedView>
   );
@@ -169,6 +265,7 @@ const s = StyleSheet.create({
   chipText: { fontFamily: 'OpenSans_700Bold', fontSize: 14, color: dark },
   chipTextActive: { color: green },
   mapBox: { height: 270, borderRadius: 22, overflow: 'hidden', backgroundColor: '#E6ECE8', borderWidth: 1, borderColor: border, marginBottom: 18 },
+  hint: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#506761', marginBottom: 14 },
   badge: { position: 'absolute', left: 10, bottom: 10, backgroundColor: 'rgba(255,255,255,0.94)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 },
   badgeText: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#273832' },
 });

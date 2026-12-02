@@ -34,7 +34,13 @@
         }
       ],
       "expo-image",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Разрешите доступ к геолокации, чтобы показать ближайшие кассы."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
