@@ -272,7 +272,7 @@ export default function MapScreen() {
 
           {nearest && (
             <FadeInItem delay={60}>
-              <View style={[s.card, s.nearestCard]}>
+              <View style={s.card}>
                 <View style={s.cardRow}>
                   <View style={s.iconBox}>
                     <Image source={require('@/assets/icons/svgs/map.svg')} style={s.icon} contentFit="contain" />
@@ -355,7 +355,7 @@ const s = StyleSheet.create({
 
   hint: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#506761', marginBottom: 12 },
   card: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', padding: 16, marginBottom: 12 },
-  nearestCard: { borderColor: '#148F2C' },
+  nearestCard: {},
   cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   iconBox: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },
   icon: { width: 20, height: 20 },

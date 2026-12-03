@@ -139,7 +139,7 @@ export default function HomeScreen() {
   const inboxList = home.inbox ?? [];
   const nextMilestone = home.streakRewards.find((s) => !s.done) ?? home.streakRewards[home.streakRewards.length - 1];
   const streakLabel = nextMilestone
-    ? `${dayCount(home.streak)} · цель ${nextMilestone.days} дн. (+${nextMilestone.bonus})`
+    ? `${dayCount(home.streak)} · цель ${nextMilestone.days} дн.`
     : dayCount(home.streak);
 
   const happyBody = [

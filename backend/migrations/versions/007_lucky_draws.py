@@ -1,6 +1,6 @@
 from alembic import op
 
-revision = "007_lucky_draws_refunds_notifications"
+revision = "007_lucky_draws"
 down_revision = "006_admin_trust_cashpoints"
 
 

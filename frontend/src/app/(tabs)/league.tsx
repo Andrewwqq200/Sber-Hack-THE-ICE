@@ -18,9 +18,8 @@ import { useDemoData } from '@/hooks/use-demo-data';
 const rules: InfoItem[] = [
   {
     title: 'Как начисляются очки?',
-    subtitle: '+50 за чек от 150 ₽ · +50 за все испытания',
     icon: require('@/assets/icons/svgs/bolt.svg'),
-    body: '• Оплата улыбкой от 150 ₽: +50 очков\n• Выполнение всех испытаний недели: +50 очков\n• Оплата картой или чек до 150 ₽: 0 очков (но сохраняют серию дней)\n\nВ зачёт идут до 3 оплат улыбкой в день и до 2 в одной торговой точке.',
+    body: '• Оплата улыбкой от 150 ₽: +50 улыбок\n• Выполнение всех испытаний недели: +50 улыбок\n• Оплата картой или чек до 150 ₽: 0 улыбок (но сохраняют серию дней)\n\nВ зачёт идут до 3 оплат улыбкой в день и до 2 в одной торговой точке.',
   },
   { title: 'Как делится призовый фонд?', icon: require('@/assets/icons/svgs/gift.svg'), body: LEAGUE_REWARD_DESCRIPTION },
   {
@@ -58,7 +57,7 @@ function PeopleList({ people }: { people: Profile[] }) {
           <Avatar profile={person} size={44} />
           <View style={styles.main}>
             <Text style={styles.name} numberOfLines={1}>{person.name}{person.isMe ? ' · Вы' : ''}</Text>
-            <Text style={styles.muted}>{person.points} очков</Text>
+            <Text style={styles.muted}>{person.points} улыб. </Text>
           </View>
           <Reward person={person} />
         </TouchableOpacity>
@@ -100,7 +99,7 @@ export default function LeagueScreen() {
                       </View>
                       <View style={styles.main}>
                         <Text style={styles.place}>{me.rank}-е место</Text>
-                        <Text style={styles.muted}>{me.points} очков · {ranking.size} участников</Text>
+                        <Text style={styles.muted}>{me.points} улыбок · {ranking.size} участников</Text>
                       </View>
                       <Reward person={me} />
                     </View>

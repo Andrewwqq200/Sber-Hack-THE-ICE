@@ -49,7 +49,6 @@ export default function ProfileScreen() {
                 <Avatar profile={person} size={64} />
                 <View style={{ flex: 1, marginLeft: 14 }}>
                   <Text style={styles.heroName}>{person.name}</Text>
-                  <Text style={styles.muted}>{person.city} · Лига улыбок</Text>
                   <View style={styles.statusRow}>
                     <Text
                       style={[
@@ -107,7 +106,6 @@ export default function ProfileScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.sectionName}>Испытания</Text>
-                      <Text style={styles.sectionSub}>Еженедельные задания и шанс ×3</Text>
                     </View>
                     <Text style={styles.chevron}>›</Text>
                   </TouchableOpacity>
@@ -120,7 +118,6 @@ export default function ProfileScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.sectionName}>Серия оплат</Text>
-                      <Text style={styles.sectionSub}>Награды за 3, 10, 30 и 100 дней</Text>
                     </View>
                     <Text style={styles.chevron}>›</Text>
                   </TouchableOpacity>
@@ -225,7 +222,7 @@ const styles = StyleSheet.create({
   metricValue: { fontFamily: 'OpenSans_700Bold', color: green, fontSize: 24 },
   muted: { color: '#506761', fontFamily: 'OpenSans_400Regular', fontSize: 13 },
 
-  sectionTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 20, color: dark, marginTop: 4 },
+  sectionTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 20, color: dark, marginTop: 4, marginBottom: 12 },
   sectionsCard: { backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 14, borderWidth: 1, borderColor: '#E5E7EB' },
   sectionRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
   sectionIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },
