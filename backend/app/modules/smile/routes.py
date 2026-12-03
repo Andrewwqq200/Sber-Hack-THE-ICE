@@ -30,19 +30,43 @@ async def pay(event: DemoPayment, account=Depends(get_account)):
         return result
 
 
-@router.post("/challenge/claim", response_model=Dashboard)
-async def claim(account=Depends(get_account)):
+@router.post("/trials/{trial_id}/claim", response_model=Dashboard)
+async def claim(trial_id: str, account=Depends(get_account)):
     account_id = account["id"]
     async with engine.begin() as db:
         await repository.lock_demo_account(db, account_id)
         now = datetime.now(services.MOSCOW)
         result = await services.dashboard(db, account_id, now)
-        if result.challengeClaimed:
+        trial = next((item for item in result.trials if item.id == trial_id), None)
+        if trial is None:
+            raise HTTPException(404, "Испытание не найдено")
+        if trial.claimed:
             return result
-        if not result.canClaim:
-            raise HTTPException(409, "Условия челленджа ещё не выполнены")
-        await repository.claim_challenge(db, account_id, services.week_key(now))
+        if not trial.done:
+            raise HTTPException(409, "Условия испытания ещё не выполнены")
+        week = services.week_key(now)
+        await repository.save_trial_reward(db, account_id, week, trial.id, trial.bonus)
+        # За все испытания недели включается шанс ×3 и начисляются очки лиги.
+        if all(item.claimed for item in result.trials if item.id != trial.id):
+            await repository.claim_challenge(db, account_id, week)
         return await services.dashboard(db, account_id, now)
+
+
+@router.post("/streak/{days}/claim", response_model=Dashboard)
+async def claim_streak(days: int, account=Depends(get_account)):
+    account_id = account["id"]
+    async with engine.begin() as db:
+        await repository.lock_demo_account(db, account_id)
+        result = await services.dashboard(db, account_id)
+        reward = next((item for item in result.streakRewards if item.days == days), None)
+        if reward is None:
+            raise HTTPException(404, "Награда не найдена")
+        if reward.claimed:
+            return result
+        if not reward.done:
+            raise HTTPException(409, "Серия ещё не набрана")
+        await repository.save_streak_reward(db, account_id, days, reward.bonus)
+        return await services.dashboard(db, account_id)
 
 
 @router.get("/league", response_model=League)

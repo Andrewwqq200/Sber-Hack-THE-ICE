@@ -10,6 +10,15 @@ export type PaymentNotice = { id: string; title: string; body: string };
 export type Payment = {
   id: string; shop: string; amount: number; method: Method; paidAt: string; pending: number;
 };
+export interface Achievement {
+  id: string; title: string; description: string; progress: number; target: number; earned: boolean;
+}
+export interface Trial {
+  id: string; title: string; description: string; progress: number; target: number;
+  bonus: number; done: boolean; claimed: boolean;
+}
+export type StreakReward = { days: number; progress: number; bonus: number; done: boolean; claimed: boolean };
+export type Reward = { id: string; title: string; bonus: number; claimedAt: string };
 export interface Dashboard {
   smiles: number;
   total: number;
@@ -17,10 +26,13 @@ export interface Dashboard {
   qualified: number;
   streak: number;
   multiplier: number;
-  shareMet: boolean;
-  canClaim: boolean;
   challengeClaimed: boolean;
+  trials: Trial[];
+  streakRewards: StreakReward[];
+  rewards: Reward[];
+  balance: number;
   history: Payment[];
+  achievements: Achievement[];
   notification: PaymentNotice | null;
 }
 export interface Profile {
@@ -53,7 +65,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const loadHome = () => request<Dashboard>('/home');
 export const loadLeague = () => request<League>('/league');
 export const loadProfile = (id: string) => request<Profile>('/profiles/' + encodeURIComponent(id));
-export const claimChallenge = () => request<Dashboard>('/challenge/claim', { method: 'POST' });
+export const claimTrial = (id: string) => request<Dashboard>('/trials/' + id + '/claim', { method: 'POST' });
+export const claimStreak = (days: number) => request<Dashboard>('/streak/' + days + '/claim', { method: 'POST' });
 export const loadAccount = () => request<Account>('/auth/me');
 export const closeSession = () => request<void>('/auth/logout', { method: 'POST' });
 export function openSession(kind: 'login' | 'signup', login: string, password: string, name?: string) {
@@ -72,6 +85,11 @@ export function submitPayment(operationId: string, method: Method) {
 }
 
 export const rubles = (amount: number) => (amount / 100).toLocaleString('ru-RU') + ' ₽';
+export function dayCount(days: number) {
+  const tens = days % 100, ones = days % 10;
+  const word = tens > 10 && tens < 15 ? 'дней' : ones === 1 ? 'день' : ones > 1 && ones < 5 ? 'дня' : 'дней';
+  return days + ' ' + word;
+}
 export const paymentDate = (time: string) => new Date(time).toLocaleDateString('ru-RU');
 
 export function demoId() {

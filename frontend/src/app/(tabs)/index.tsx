@@ -1,37 +1,41 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 import { ThemedView } from '@/components/themed-view';
 import { Avatar, DetailSheet } from '@/components/demo-ui';
+import { SpasiboBadge } from '@/components/spasibo-badge';
 import { useSession } from '@/services/session';
 import { showSystemNotice } from '@/services/notifications';
-import { claimChallenge, demoId, loadHome, paymentDate, rubles, submitPayment, type Dashboard, type Method, type PaymentNotice } from '@/api/home';
+import { dayCount, demoId, loadHome, paymentDate, rubles, submitPayment, type Dashboard, type Method, type PaymentNotice } from '@/api/home';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { ProgressCircle } from '@/components/ui/progressCircle/ProgressCircle';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 
-interface ProgressBarProps { 
-  label: string;
-  valueText: string;
-  progress: number;
+interface LinkCardProps {
+  icon: number;
+  title: string;
+  subtitle: string;
+  reward?: number;
+  onPress: () => void;
 }
 
-function ProgressRow({ label, valueText, progress }: ProgressBarProps) {
-  const clamped = Math.max(0, Math.min(1, progress));
-
+function LinkCard({ icon, title, subtitle, reward, onPress }: LinkCardProps) {
   return (
-    <View style={styles.progressBlock}>
-      <View style={styles.rowBetween}>
-        <Text style={styles.progressLabel}>{label}</Text>
-        <Text style={styles.progressValue}>{valueText}</Text>
+    <TouchableOpacity accessibilityRole="button" style={[styles.challengeCard, styles.rowBetween]} onPress={onPress}>
+      <View style={styles.challengeLeft}>
+        <View style={styles.targetIconBox}>
+          <Image source={icon} style={styles.smallIcon} contentFit="contain" />
+        </View>
+        <View style={{ flexShrink: 1 }}>
+          <Text style={styles.cardTitle}>{title}</Text>
+          <Text style={styles.challengeSubtitle}>{subtitle}</Text>
+        </View>
       </View>
-      <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${clamped * 100}%` }]} />
-      </View>
-    </View>
+      {reward ? <SpasiboBadge bonus={reward} /> : <Text style={styles.allLink}>Все ›</Text>}
+    </TouchableOpacity>
   );
 }
 
@@ -46,18 +50,14 @@ export default function HomeScreen() {
   const shown = useRef(new Set<string>());
   const locked = useRef(false);
 
-  async function refresh(action?: Method | 'claim') {
+  async function refresh(action?: Method) {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
     setError('');
     try {
       let result: Dashboard;
-      if (action === 'claim') {
-        result = await claimChallenge();
-        setDetail({ title: 'Задание выполнено', body: 'Включён шанс ×3 до конца недели. В лигу добавлено 50 очков.' });
-      } 
-      else if (action) {
+      if (action) {
         const id = pending.current[action] ??= demoId();
         result = await submitPayment(id, action);
         delete pending.current[action];
@@ -83,15 +83,15 @@ export default function HomeScreen() {
     }
   }
 
-  // проверка
-  useEffect(() => {
+  // обновляем при каждом возврате на экран
+  useFocusEffect(useCallback(() => {
     let active = true;
     void loadHome().then(
-      data => { if (active) setHome(data); },
+      data => { if (active) { setHome(data); setError(''); } },
       () => { if (active) setError('Не удалось загрузить оплаты. Проверьте подключение к API.'); },
     );
     return () => { active = false; };
-  }, []);
+  }, []));
 
   if (!home) return(
     <SafeAreaView style={{ flex: 1, padding: 18 }}>
@@ -122,7 +122,13 @@ export default function HomeScreen() {
           {/* Хэдер */}
           <View style={[styles.header, styles.rowBetween]}>
             <Text style={styles.headerTitle}>СберУлыбка</Text>
-            {account && <Pressable accessibilityRole="button" accessibilityLabel="Мой профиль" onPress={() => router.push({ pathname: '/profile/[id]', params: { id: 'me' } })}><Avatar profile={account} size={44} /></Pressable>}
+            <View style={styles.headerRight}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Баланс бонусов «Спасибо»: ${home.balance}`} style={styles.balance} onPress={() => router.push('/bonuses')}>
+                <Image source={require('@/assets/icons/svgs/spasibo.svg')} style={styles.smallIcon} contentFit="contain" />
+                <Text style={styles.balanceText}>{home.balance.toLocaleString('ru-RU')}</Text>
+              </Pressable>
+              {account && <Pressable accessibilityRole="button" accessibilityLabel="Мой профиль" onPress={() => router.push({ pathname: '/profile/[id]', params: { id: 'me' } })}><Avatar profile={account} size={44} /></Pressable>}
+            </View>
           </View>
           <View style={{display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
             <Text style={styles.headerTitle}>Моя неделя</Text>
@@ -180,48 +186,26 @@ export default function HomeScreen() {
           {!!error && <Text accessibilityRole="alert">{error}</Text>}
           {!!error && <Text accessibilityRole="alert">{error}</Text>}
 
-          {/* Задание недели */}
-          <Text style={styles.headerTitle}>Задание недели</Text>
-
-          <View style={styles.challengeCard}>
-            <View style={styles.challengeTop}>
-              <View style={styles.challengeLeft}>
-                <View style={styles.targetIconBox}>
-                  <Image
-                    source={require('@/assets/icons/svgs/target.svg')}
-                    style={styles.smallIcon}
-                    contentFit="contain"
-                  />
-                </View>
-                <View style={{ flexShrink: 1 }}>
-                  <Text style={styles.cardTitle}>Челлендж «7 дней»</Text>
-                  <Text style={styles.challengeSubtitle}>{Number(home.shareMet) + Number(home.qualified >= 5)} из 2 испытаний</Text>
-                </View>
-              </View>
-
-            </View>
-
-            <ProgressRow label="Наберите 70% доли улыбок" valueText={home.percent + "%"} progress={home.percent / 70} />
-            <ProgressRow label="Совершите 5 покупок улыбкой от 150 ₽" valueText={Math.min(home.qualified, 5) + " из 5"} progress={home.qualified / 5} />
-
-            <View style={styles.challengeFooter}>
-              <View style={styles.rewardRow}>
-
-                <Text style={styles.boldDarkText}>Награда: шанс ×3 и 50 очков в лиге</Text>
-              </View>
-
-              <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.rulesButton} onPress={() => {
-                if (home.canClaim) void refresh('claim');
-                else setDetail({
-                  title: home.challengeClaimed ? 'Испытания завершены. Награда получена.' : 'Испытания недели',
-                  body: home.challengeClaimed ? 'Поздравляем! Вы получили награду!' 
-                  : 'Нужно набрать 70% доли улыбок за последние 7 дней и сделать 5 оплат улыбкой от 150 ₽. Награду можно получить один раз за календарную неделю.',
-                });
-              }}>
-                <Text style={styles.rulesButtonText}>{home.challengeClaimed ? 'Получено' : home.canClaim ? 'Забрать награду' : 'Задания'}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          {/* Серия, испытания и достижения */}
+          <LinkCard
+            icon={require('@/assets/icons/svgs/fire.svg')}
+            title="Серия"
+            subtitle={dayCount(home.streak)}
+            onPress={() => router.push('/streak')}
+          />
+          <LinkCard
+            icon={require('@/assets/icons/svgs/target.svg')}
+            title="Испытания"
+            subtitle={`Выполнено ${home.trials.filter(item => item.done).length} из ${home.trials.length}`}
+            reward={home.trials.reduce((sum, item) => item.claimed ? sum : sum + item.bonus, 0)}
+            onPress={() => router.push('/trials')}
+          />
+          <LinkCard
+            icon={require('@/assets/icons/svgs/cup.svg')}
+            title="Достижения"
+            subtitle={`Получено ${home.achievements.filter(item => item.earned).length} из ${home.achievements.length}`}
+            onPress={() => router.push('/achievements')}
+          />
 
           {/* Счастливый чек */}
           <View style={styles.happyCheckCard}>
@@ -241,11 +225,6 @@ export default function HomeScreen() {
                 style={{ width: 90, height: 74 }}
               />
             </View>
-          </View>
-
-          {/* Достижения */}
-          <View>
-
           </View>
 
           {/* История */}
@@ -296,6 +275,9 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 24 },
   header: { marginVertical: 12 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  balance: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: greenAccent },
+  balanceText: { fontFamily: fontBold, fontSize: 15, color: '#FFFFFF' },
   containerTitle: { fontFamily: fontBold, fontSize: 18, color: '#000000', marginBottom: 12 },
   headerTitle: { fontFamily: fontBold, fontSize: 24, color: '#000000', marginBottom: 8 },
   headerText: { fontFamily: fontRegular, fontSize: 14, lineHeight: 24, color: '#506761' },
@@ -339,7 +321,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E5E7EB',
   },
-  challengeTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 },
   challengeLeft: { flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 8 },
   targetIconBox: {
     width: 40,
@@ -353,18 +334,6 @@ const styles = StyleSheet.create({
   badgeIcon: {width: 14, height: 14, marginRight: 4},
   smallIcon: { width: 20, height: 20 },
   challengeSubtitle: { fontFamily: fontRegular, fontSize: 13, color: '#000000' },
-
-  progressBlock: { marginBottom: 12 },
-  progressLabel: { fontFamily: fontRegular, fontSize: 14, color: '#2B3A35', marginBottom: 6 },
-  progressValue: { fontFamily: fontBold, fontSize: 14, color: '#000000', marginBottom: 6 },
-  progressTrack: { height: 6, borderRadius: 3, backgroundColor: '#E5E7EB', overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 3, backgroundColor: greenAccent },
-
-  challengeFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
-  rewardRow: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  rewardIcon: { fontSize: 15, marginRight: 6 },
-  rulesButton: { backgroundColor: softGreenBg, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14 },
-  rulesButtonText: { fontFamily: fontBold, fontSize: 14, color: '#14532D' },
 
   happyCheckCard: {
     flexDirection: 'row',

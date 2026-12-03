@@ -31,6 +31,39 @@ async def claimed_this_week(db, account_id, week_start):
     """), {"week_start": week_start, "account": account_id})).scalar_one())
 
 
+async def total_claims(db, account_id):
+    return (await db.execute(text(
+        "SELECT COUNT(*) FROM smile_challenge_claims WHERE account_id = :account"
+    ), {"account": account_id})).scalar_one()
+
+
+async def trial_rewards(db, account_id):
+    return (await db.execute(text("""
+        SELECT trial, week_start, bonus, claimed_at FROM smile_trial_rewards
+        WHERE account_id = :account ORDER BY claimed_at DESC, trial
+    """), {"account": account_id})).mappings().all()
+
+
+async def save_trial_reward(db, account_id, week_start, trial, bonus):
+    await db.execute(text("""
+        INSERT INTO smile_trial_rewards(account_id, week_start, trial, bonus)
+        VALUES(:account, :week_start, :trial, :bonus) ON CONFLICT DO NOTHING
+    """), {"account": account_id, "week_start": week_start, "trial": trial, "bonus": bonus})
+
+
+async def streak_rewards(db, account_id):
+    return (await db.execute(text("""
+        SELECT days, bonus, claimed_at FROM smile_streak_rewards WHERE account_id = :account
+    """), {"account": account_id})).mappings().all()
+
+
+async def save_streak_reward(db, account_id, days, bonus):
+    await db.execute(text("""
+        INSERT INTO smile_streak_rewards(account_id, days, bonus)
+        VALUES(:account, :days, :bonus) ON CONFLICT DO NOTHING
+    """), {"account": account_id, "days": days, "bonus": bonus})
+
+
 async def claim_challenge(db, account_id, week_start):
     await db.execute(text("""
         INSERT INTO smile_challenge_claims(account_id, week_start) VALUES(:account, :week_start)

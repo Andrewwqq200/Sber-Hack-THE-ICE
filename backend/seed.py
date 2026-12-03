@@ -28,7 +28,7 @@ async def seed(reset=False):
                 WHERE smile_accounts.password_hash = ''
             """), dict(id=account, login=login, name=name, password=password))
         if reset:
-            for table in ("smile_payments", "smile_challenge_claims"):
+            for table in ("smile_payments", "smile_challenge_claims", "smile_trial_rewards", "smile_streak_rewards"):
                 await db.execute(text(f"""
                     DELETE FROM {table} WHERE account_id IN (CAST(:marina AS uuid), CAST(:artem AS uuid))
                 """), dict(marina=MARINA, artem=ARTEM))

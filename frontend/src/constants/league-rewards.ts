@@ -22,7 +22,5 @@ export function getLeagueReward(rank: number, points: number): number {
   return LEAGUE_REWARD_TIERS.find(tier => rank >= tier.from && rank <= tier.to)?.bonus ?? 0;
 }
 
-export const formatReward = (bonus: number) => '+' + bonus.toLocaleString('ru-RU') + ' Спасибо';
-
 export const LEAGUE_REWARD_DESCRIPTION =
   'По итогам сезона бонусы Спасибо получают все участники с очками: 1-е место — 2 000, 2-е — 1 200, 3-е — 800, 4–10 — по 100, 11–20 — по 70, 21–50 — по 50, 51–100 — по 30, остальные — по 10. Личный лимит призов лиги — 4 000 бонусов Спасибо в год.';

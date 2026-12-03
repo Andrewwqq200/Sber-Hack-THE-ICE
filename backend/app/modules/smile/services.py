@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from app.modules.smile import repository
 from app.modules.smile.accounts import initials
-from app.modules.smile.schemas import Dashboard, League, Notification, Payment, Profile
+from app.modules.smile.schemas import Achievement, Dashboard, League, Notification, Payment, Profile, Reward, StreakReward, Trial
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 MIN_PAYMENT = 15000
@@ -16,6 +16,22 @@ DEMO_MEMBERS = [
     ("ilya", "Илья Р.", "ИР", "#D7E9FC", 10),
     ("yulia", "Юлия М.", "ЮМ", "#F8E0E2", 9),
 ]
+# id, название, описание, показатель, цель
+ACHIEVEMENTS = [
+    ("first-smile", "Первая улыбка", "Оплатите покупку улыбкой", "smiles", 1),
+    ("ten-smiles", "Улыбка в привычку", "Совершите 10 оплат улыбкой", "smiles", 10),
+    ("streak-3", "Три дня подряд", "Платите улыбкой 3 дня подряд", "streak", 3),
+    ("streak-7", "Неделя улыбок", "Платите улыбкой 7 дней подряд", "streak", 7),
+    ("five-shops", "Исследователь", "Оплатите улыбкой в 5 разных местах", "shops", 5),
+    ("challenge", "Покоритель недели", "Получите награды за все испытания недели", "claims", 1),
+]
+# id: название, описание, награда в бонусах «Спасибо»
+TRIALS = {
+    "share": ("Доля улыбок", "Оплатите улыбкой 70% покупок за 7 дней, минимум 5 раз", 50),
+    "five-smiles": ("Пять улыбок", "Совершите 5 покупок улыбкой от 150 ₽ за 7 дней", 100),
+}
+# дней подряд: награда в бонусах «Спасибо», выдаётся один раз
+STREAK_REWARDS = {3: 15, 10: 40, 30: 100, 100: 1000}
 SYNTHETIC_NAMES = ["Алексей", "Нина", "Андрей", "Светлана", "Тимур", "Ирина", "Павел",
                    "Полина", "Олег", "София", "Сергей", "Ольга", "Виктор", "Вера"]
 
@@ -33,6 +49,55 @@ def streak_length(days, today):
     return streak
 
 
+def best_streak(days):
+    return max((streak_length(days, day) for day in days), default=0)
+
+
+def achievements(rows, claims):
+    smiling = [row for row in rows if row["method"] == "smile"]
+    # Показатели за всё время не убывают, поэтому полученное достижение не пропадает.
+    stats = {
+        "smiles": len(smiling),
+        "streak": best_streak({local_day(row["paid_at"]) for row in smiling}),
+        "shops": len({row["shop"] for row in smiling}),
+        "claims": claims,
+    }
+    return [
+        Achievement(id=key, title=title, description=description, target=target,
+            progress=min(stats[metric], target), earned=stats[metric] >= target)
+        for key, title, description, metric, target in ACHIEVEMENTS
+    ]
+
+
+def trials(total, smiles, qualified, claimed):
+    share_target = max(5, -(-7 * total // 10))
+    progress = {"share": (smiles, share_target), "five-smiles": (qualified, 5)}
+    result = []
+    for key, (title, description, bonus) in TRIALS.items():
+        value, target = progress[key]
+        received = key in claimed
+        result.append(Trial(id=key, title=title, description=description, bonus=bonus, target=target,
+            progress=min(value, target), done=received or value >= target, claimed=received))
+    return result
+
+
+def streak_rewards(current, best, claimed):
+    # Достигнутая награда остаётся доступной, даже если серия потом прервалась.
+    return [
+        StreakReward(days=days, bonus=bonus, done=best >= days, claimed=days in claimed,
+            progress=days if best >= days else current)
+        for days, bonus in STREAK_REWARDS.items()
+    ]
+
+
+def reward_history(trial_rows, streak_rows):
+    rewards = [Reward(id=f"{row['week_start']}-{row['trial']}", title=f"Испытание «{TRIALS[row['trial']][0]}»",
+        bonus=row["bonus"], claimedAt=row["claimed_at"]) for row in trial_rows]
+    rewards += [Reward(id=f"streak-{row['days']}", title=f"Серия: {row['days']} {'дня' if row['days'] == 3 else 'дней'}",
+        bonus=row["bonus"], claimedAt=row["claimed_at"]) for row in streak_rows]
+    return sorted(rewards, key=lambda reward: reward.claimedAt, reverse=True)
+
+
 def week_key(now):
     today = local_day(now)
     return today - timedelta(days=today.weekday())
@@ -47,15 +112,22 @@ async def dashboard(db, account_id, now=None):
     days = {local_day(row["paid_at"]) for row in rows if row["method"] == "smile"}
     eligible = [row for row in smiling if row["amount"] >= MIN_PAYMENT]
     qualifying_days = {local_day(row["paid_at"]) for row in eligible}
-    share_met = bool(week) and 10 * len(smiling) >= 7 * len(week)
+    rewards = await repository.trial_rewards(db, account_id)
+    streak_claims = await repository.streak_rewards(db, account_id)
+    streak = streak_length(days, today)
+    claimed_trials = {row["trial"] for row in rewards if row["week_start"] == week_key(now)}
     claimed = await repository.claimed_this_week(db, account_id, week_key(now))
     multiplier = 3 if claimed else (2 if streak_length(qualifying_days, today) >= 3 else 1)
     return Dashboard(
-        smiles=len(smiling), total=len(week), qualified=len(eligible), streak=streak_length(days, today),
+        smiles=len(smiling), total=len(week), qualified=len(eligible), streak=streak,
         percent=round(100 * len(smiling) / len(week)) if week else 0, multiplier=multiplier,
-        shareMet=share_met, challengeClaimed=claimed, canClaim=share_met and len(eligible) >= 5 and not claimed,
+        challengeClaimed=claimed, trials=trials(len(week), len(smiling), len(eligible), claimed_trials),
+        streakRewards=streak_rewards(streak, best_streak(days), {row["days"] for row in streak_claims}),
+        rewards=reward_history(rewards, streak_claims),
+        balance=sum(row["bonus"] for row in [*rewards, *streak_claims]),
         history=[Payment(id=row["id"], shop=row["shop"], amount=row["amount"], method=row["method"],
         paidAt=row["paid_at"], pending=row["pending"]) for row in rows[:30]],
+        achievements=achievements(rows, await repository.total_claims(db, account_id)),
     )
 
 

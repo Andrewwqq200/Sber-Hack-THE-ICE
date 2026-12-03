@@ -1,79 +1,90 @@
+import { Image } from 'expo-image';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {Image} from 'expo-image';
-import { ThemedView } from '@/components/themed-view';
-import { Container } from '@/components/ui/container/Container';
-import { commonStyles } from '@/styles/commonStyles';
-import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
-import { ButtonLink } from '@/components/ui/button/Button';
+
 import { DetailSheet } from '@/components/demo-ui';
+import { InfoList, type InfoItem } from '@/components/info-list';
+import { ThemedView } from '@/components/themed-view';
+import { ButtonLink } from '@/components/ui/button/Button';
+import { GradientCard } from '@/components/ui/gradientCard';
+
+const controls: InfoItem[] = [
+  {
+    title: 'Лимит без кода улыбки', subtitle: 'Сейчас до 1 000 ₽', icon: require('@/assets/icons/svgs/lock.svg'),
+    body: 'Лимит меняется в настройках Сбер ID. В демонстрации отображается пример 1 000 ₽.',
+  },
+  {
+    title: 'Пауза оплаты улыбкой', subtitle: 'Оплата доступна', icon: require('@/assets/icons/svgs/shield.svg'),
+    body: 'Приостановить или возобновить оплату можно в настройках Сбер ID.',
+  },
+];
+
+const questions: InfoItem[] = [
+  {
+    title: 'Как оплатить на кассе?', icon: require('@/assets/icons/svgs/market.svg'),
+    body: 'Выберите оплату улыбкой на терминале или попросите кассира. Посмотрите в камеру и дождитесь подтверждения.',
+  },
+  {
+    title: 'Кто видит моё лицо?', icon: require('@/assets/icons/svgs/search.svg'),
+    body: 'Кассир и магазин не получают ваше фото — терминал только сверяет биометрию и передаёт результат оплаты.',
+  },
+  {
+    title: 'Когда придут бонусы?', icon: require('@/assets/icons/svgs/gift.svg'),
+    body: 'Бонусы начисляются после подтверждения оплаты. Прогресс и чек видны на «Главной».',
+  },
+];
 
 export default function TrustScreen() {
-    const [detail, setDetail] = useState<{title: string; body: string} | null>(null);
+  const [detail, setDetail] = useState<{ title: string; body: string } | null>(null);
+
   return (
-    <ThemedView style={commonStyles.container}>
-        <GradientCard/>   
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={commonStyles.scrollContent}>
-            <SafeAreaView style={commonStyles.safeArea}>
-                <View style={commonStyles.header}>
-                    <Text style={commonStyles.headerTitle}>Доверие</Text>
-                </View>
-                <View>
-                    
-                </View>
-                <Container title="Первая оплата улыбкой" description="Три простых шага и шанс ×2 на первые три оплаты.">
-                    <ButtonLink title="Открыть памятку" variant="primary" onPress={() => setDetail({
-                      title: 'Как оплатить улыбкой', body: '1. Найдите кассу на карте.\n2. Выберите оплату улыбкой на терминале.\n3. После оплаты откройте «Главную», чтобы увидеть чек и прогресс.',
-                    })} />
-                </Container>
+    <ThemedView style={styles.page}>
+      <GradientCard />
+      <SafeAreaView style={styles.page}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          <Text style={styles.title}>Доверие</Text>
 
-                <Text style={commonStyles.title}>Контроль оплаты</Text>
-                
-                <View style={{display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'center', gap: 12, marginTop: 12, marginBottom: 12, backgroundColor: '#fff', padding: 12, borderRadius: 12, width: '100%'}}>
-                    <Pressable accessibilityRole="button" onPress={() => setDetail({ title: 'Лимит одной оплаты', body: 'Лимит меняется в настройках Сбер ID. В демонстрации отображается пример 1 000 ₽.' })} style={{display: 'flex', flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'center', gap: 12, width: '100%'}}>
-                        <View style={styles.badgeIcon}>
-                            <Image
-                                source={require('@/assets/icons/svgs/lock.svg')}
-                                style={{width: 20, height: 20}}
-                            />
-                        </View>
-                        <View>
-                            <Text style={commonStyles.title}>Лимит без кода улыбки</Text>
-                            <Text style={commonStyles.textP}>Сейчас до 1 000 ₽</Text>
-                        </View>
-                    </Pressable>
+          {/* Первая оплата улыбкой */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Первая оплата улыбкой</Text>
+            <View style={styles.badge}>
+              <Image source={require('@/assets/icons/svgs/clock.svg')} style={styles.badgeIcon} contentFit="contain" />
+              <Text style={styles.badgeText}>Около минуты</Text>
+            </View>
+            <ButtonLink title="Открыть памятку" onPress={() => setDetail({
+              title: 'Как оплатить улыбкой',
+              body: '1. Найдите кассу на карте.\n2. Выберите оплату улыбкой на терминале.\n3. После оплаты откройте «Главную», чтобы увидеть чек и прогресс.',
+            })} />
+          </View>
 
-                    <Pressable accessibilityRole="button" onPress={() => setDetail({ title: 'Пауза оплаты улыбкой', body: 'Приостановить или возобновить оплату можно в настройках Сбер ID.' })} style={{display: 'flex', flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'center', gap: 12, width: '100%'}}>
-                        <View style={styles.badgeIcon}>
-                            <Image
-                                source={require('@/assets/icons/svgs/shield.svg')}
-                                style={{width: 20, height: 20}}
-                            />
-                        </View>
-                        <View>
-                            <Text style={commonStyles.title}>Пауза оплаты улыбкой</Text>
-                            <Text style={commonStyles.textP}>Оплата доступна</Text>
-                        </View>
-                    </Pressable>
-                </View>
+          <Text style={styles.section}>Контроль оплаты</Text>
+          <InfoList items={controls} onSelect={setDetail} />
 
-
-            </SafeAreaView>
+          <Text style={styles.section}>Частые вопросы</Text>
+          <InfoList items={questions} onSelect={setDetail} />
         </ScrollView>
-        <DetailSheet detail={detail} onClose={() => setDetail(null)} />
+      </SafeAreaView>
+      <DetailSheet detail={detail} onClose={() => setDetail(null)} />
     </ThemedView>
   );
 }
 
-const styles = StyleSheet.create({
-    badgeIcon:{
-        width: 40,
-        height: 40,
-        borderRadius: 13,
-        backgroundColor: '#E6F3DC',
-        justifyContent: 'center',
-        alignItems: 'center',
+const fontBold = 'OpenSans_700Bold';
+const fontRegular = 'OpenSans_400Regular';
 
-    }
+const styles = StyleSheet.create({
+  page: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
+  title: { fontFamily: fontBold, fontSize: 24, color: '#000000', marginBottom: 12 },
+  section: { fontFamily: fontBold, fontSize: 21, color: '#000000', marginTop: 16, marginBottom: 12 },
+  muted: { fontFamily: fontRegular, fontSize: 13, color: '#506761' },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', padding: 16 },
+  cardTitle: { fontFamily: fontBold, fontSize: 18, color: '#000000' },
+  badge: {
+    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, marginTop: 10,
+    backgroundColor: '#E6F3DC', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5,
+  },
+  badgeIcon: { width: 14, height: 14 },
+  badgeText: { fontFamily: fontBold, fontSize: 12, color: '#000000' },
 });

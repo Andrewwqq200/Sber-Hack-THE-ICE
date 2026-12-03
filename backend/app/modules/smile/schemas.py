@@ -27,6 +27,41 @@ class Notification(BaseModel):
     body: str
 
 
+class Achievement(BaseModel):
+    id: str
+    title: str
+    description: str
+    progress: int
+    target: int
+    earned: bool
+
+
+class Trial(BaseModel):
+    id: str
+    title: str
+    description: str
+    progress: int
+    target: int
+    bonus: int
+    done: bool
+    claimed: bool
+
+
+class StreakReward(BaseModel):
+    days: int
+    progress: int
+    bonus: int
+    done: bool
+    claimed: bool
+
+
+class Reward(BaseModel):
+    id: str
+    title: str
+    bonus: int
+    claimedAt: datetime
+
+
 class Dashboard(BaseModel):
     smiles: int
     total: int
@@ -34,10 +69,13 @@ class Dashboard(BaseModel):
     qualified: int
     streak: int
     multiplier: int
-    shareMet: bool
     challengeClaimed: bool
-    canClaim: bool
+    trials: list[Trial]
+    streakRewards: list[StreakReward]
+    rewards: list[Reward]
+    balance: int
     history: list[Payment]
+    achievements: list[Achievement]
     notification: Notification | None = None
 
 
