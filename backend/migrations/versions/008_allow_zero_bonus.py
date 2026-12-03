@@ -1,7 +1,7 @@
 from alembic import op
 
 revision = "008_allow_zero_bonus"
-down_revision = "007_lucky_draws_refunds_notifications"
+down_revision = "007_lucky_draws"
 
 
 def upgrade():
