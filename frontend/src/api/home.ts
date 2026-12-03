@@ -9,7 +9,14 @@ export type Method = 'smile' | 'card';
 export type CashCategory = 'coffee' | 'groceries' | 'pharmacy';
 export type PaymentNotice = { id: string; title: string; body: string };
 export type Payment = {
-  id: string; shop: string; amount: number; method: Method; paidAt: string; pending: number;
+  id: string;
+  shop: string;
+  amount: number;
+  method: Method;
+  paidAt: string;
+  pending: number;
+  refunded?: boolean;
+  refundedAmount?: number;
 };
 
 export interface Achievement {
@@ -45,6 +52,27 @@ export interface Reward {
   title: string;
   bonus: number;
   claimedAt: string;
+  status?: 'credited' | 'frozen' | 'refunded';
+}
+
+export interface InboxNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface LuckyDrawItem {
+  id: string;
+  winnerAccountId: string;
+  winnerName: string;
+  paymentId: string;
+  shop: string;
+  checkAmount: number;
+  prizeBonuses: number;
+  status: string;
+  createdAt: string;
 }
 
 export interface TrustSettings {
@@ -68,6 +96,8 @@ export interface Dashboard {
   history: Payment[];
   achievements: Achievement[];
   notification: PaymentNotice | null;
+  inbox?: InboxNotification[];
+  lastDraw?: LuckyDrawItem | null;
   pendingBonuses: number;
   trust: TrustSettings;
   isAdmin: boolean;
@@ -134,6 +164,50 @@ export interface AdminUserRow {
   noPinLimit: number;
 }
 
+export interface AdminPaymentRow {
+  accountId: string;
+  userName: string;
+  id: string;
+  shop: string;
+  amount: number;
+  method: Method;
+  paidAt: string;
+  pending: number;
+  refunded: boolean;
+  refundedAmount: number;
+}
+
+export interface AnalyticsDailyPoint {
+  day: string;
+  label: string;
+  smileCount: number;
+  cardCount: number;
+  sharePercent: number;
+  volumeRub: number;
+}
+
+export interface AnalyticsFunnelStep {
+  label: string;
+  count: number;
+  percent: number;
+}
+
+export interface AdminAnalytics {
+  mau: number;
+  totalUsers: number;
+  retentionD7: number;
+  retentionD30: number;
+  smileSharePercent: number;
+  engagementPercent: number;
+  baselineActivePercent: number;
+  gamifiedActivePercent: number;
+  frozenBonusesTotal: number;
+  creditedBonusesTotal: number;
+  refundedCount: number;
+  dailySeries: AnalyticsDailyPoint[];
+  funnel: AnalyticsFunnelStep[];
+}
+
 export type Account = Pick<Profile, 'id' | 'name' | 'initials' | 'color'> & { isAdmin?: boolean };
 type Session = {
   token: string;
@@ -164,6 +238,8 @@ export const updateTrust = (patch: { noPinLimit?: number; smilePaused?: boolean 
     body: JSON.stringify(patch),
   });
 export const loadCashpoints = () => request<CashPoint[]>('/cashpoints');
+export const markNotificationRead = (notifId: string) =>
+  request<void>(`/notifications/${encodeURIComponent(notifId)}/read`, { method: 'POST' });
 
 export const loadAccount = () => request<Account>('/auth/me');
 export const closeSession = () => request<void>('/auth/logout', { method: 'POST' });
@@ -195,7 +271,7 @@ export const adminSimulatePayment = (
   userId: string,
   payload: { method: Method; amountRub: number; shop: string; luckyWin: boolean; daysAgo: number }
 ) =>
-  request<{ ok: boolean; operationId: string; pending: number }>(`/admin/users/${encodeURIComponent(userId)}/payment`, {
+  request<{ ok: boolean; operationId: string; pending: number; earnedPoints?: number }>(`/admin/users/${encodeURIComponent(userId)}/payment`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -203,6 +279,12 @@ export const adminSimulatePayment = (
 export const adminToggleUserAdmin = (userId: string) =>
   request<{ id: string; isAdmin: boolean }>(`/admin/users/${encodeURIComponent(userId)}/toggle-admin`, {
     method: 'POST',
+  });
+export const adminNotifyUser = (userId: string, title: string, body: string) =>
+  request<{ ok: boolean; id: string }>(`/admin/users/${encodeURIComponent(userId)}/notify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, body }),
   });
 export const loadAdminCashpoints = () => request<CashPoint[]>('/admin/cashpoints');
 export const adminCreateCashpoint = (payload: {
@@ -231,6 +313,28 @@ export const adminUpdateConfig = (patch: Record<string, number>) =>
     body: JSON.stringify(patch),
   });
 export const adminResetDemo = () => request<{ ok: boolean }>('/admin/reset-demo', { method: 'POST' });
+export const loadAdminPayments = () => request<AdminPaymentRow[]>('/admin/payments');
+export const loadAdminDraws = () => request<LuckyDrawItem[]>('/admin/lucky-check/draws');
+export const adminRunLuckyDraw = (userId?: string) =>
+  request<LuckyDrawItem>('/admin/lucky-check/draw', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(userId ? { userId } : {}),
+  });
+export const adminReleasePending = (accountId: string, paymentId: string) =>
+  request<{ releasedBonuses: number }>(`/admin/payments/${encodeURIComponent(accountId)}/${encodeURIComponent(paymentId)}/release`, {
+    method: 'POST',
+  });
+export const adminRefundPayment = (accountId: string, paymentId: string, refundRub?: number) =>
+  request<{ ok: boolean; refundedAmount: number; isFullRefund: boolean; clawbackBonuses: number; remainingPending: number }>(
+    `/admin/payments/${encodeURIComponent(accountId)}/${encodeURIComponent(paymentId)}/refund`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(refundRub ? { refundRub } : {}),
+    }
+  );
+export const loadAdminAnalytics = () => request<AdminAnalytics>('/admin/analytics');
 
 export const rubles = (amount: number) => (amount / 100).toLocaleString('ru-RU') + ' ₽';
 export function dayCount(days: number) {

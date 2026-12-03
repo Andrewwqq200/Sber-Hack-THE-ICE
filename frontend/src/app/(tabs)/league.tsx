@@ -1,402 +1,195 @@
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { loadLeague, type Profile } from '@/api/home';
+import { Avatar, DetailSheet } from '@/components/demo-ui';
+import { InfoList, type InfoItem } from '@/components/info-list';
+import { SpasiboBadge } from '@/components/spasibo-badge';
+import { ThemedView } from '@/components/themed-view';
+import { ButtonLink } from '@/components/ui/button/Button';
+import { GradientCard } from '@/components/ui/gradientCard';
 import { getLeagueReward, LEAGUE_REWARD_DESCRIPTION } from '@/constants/league-rewards';
 import { useDemoData } from '@/hooks/use-demo-data';
-import { ThemedView } from '@/components/themed-view';
-import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
-import { TopBar } from '@/components/TopBar';
-import {
-  AnimatedSegmentTabs,
-  GlowingAvatar,
-  ShimmerCard,
-  SpasiboPill,
-  hapticTap,
-} from '@/components/AnimatedPrimitives';
-import { Avatar } from '@/components/demo-ui';
-import { ButtonLink } from '@/components/ui/button/Button';
 
-type LeagueTab = 'top' | 'accounts';
-
-const FAQ_ITEMS = [
-  { id: 'prize', question: 'Как делится призовой фонд?', answer: LEAGUE_REWARD_DESCRIPTION },
+const rules: InfoItem[] = [
   {
-    id: 'season',
-    question: 'Как устроен сезон?',
-    answer: 'Каждые 14 дней стартует новый рейтинг мини-лиги. До 3 оплат в день от 150 ₽ приносят по 50 очков.',
+    title: 'Как начисляются очки?',
+    subtitle: '+50 за чек от 150 ₽ · +50 за все испытания',
+    icon: require('@/assets/icons/svgs/bolt.svg'),
+    body: '• Оплата улыбкой от 150 ₽: +50 очков\n• Выполнение всех испытаний недели: +50 очков\n• Оплата картой или чек до 150 ₽: 0 очков (но сохраняют серию дней)\n\nВ зачёт идут до 3 оплат улыбкой в день и до 2 в одной торговой точке.',
+  },
+  { title: 'Как делится призовый фонд?', icon: require('@/assets/icons/svgs/gift.svg'), body: LEAGUE_REWARD_DESCRIPTION },
+  {
+    title: 'Как устроен сезон?',
+    icon: require('@/assets/icons/svgs/calendar.svg'),
+    body: 'Каждые 14 дней начинается новый личный рейтинг. В мини-лиге от 150 до 500 участников с похожей частотой оплат.',
+  },
+  {
+    title: 'Честная игра',
+    icon: require('@/assets/icons/svgs/shield.svg'),
+    body: 'За день засчитаем до 3 оплат улыбкой от 150 ₽, в том числе до 2 в одной точке. При возврате покупки очки за этот чек снимаются.',
   },
 ];
 
+const openProfile = (person: Profile) => router.push({ pathname: '/profile/[id]', params: { id: person.id } });
+const rewardOf = (person: Profile) => getLeagueReward(person.rank, person.points);
+
+function Reward({ person }: { person: Profile }) {
+  const bonus = rewardOf(person);
+  return bonus > 0 ? <SpasiboBadge bonus={bonus} /> : null;
+}
+
+function PeopleList({ people }: { people: Profile[] }) {
+  return (
+    <View style={styles.list}>
+      {people.map((person, index) => (
+        <TouchableOpacity
+          key={person.id}
+          accessibilityRole="button"
+          accessibilityLabel={'Открыть профиль ' + person.name}
+          style={[styles.row, index > 0 && styles.divider, person.isMe && styles.myRow]}
+          onPress={() => openProfile(person)}
+        >
+          <Text style={styles.rank}>{person.rank}</Text>
+          <Avatar profile={person} size={44} />
+          <View style={styles.main}>
+            <Text style={styles.name} numberOfLines={1}>{person.name}{person.isMe ? ' · Вы' : ''}</Text>
+            <Text style={styles.muted}>{person.points} очков</Text>
+          </View>
+          <Reward person={person} />
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
 export default function LeagueScreen() {
   const { data: ranking, error, reload } = useDemoData(loadLeague);
-  const [tab, setTab] = useState<LeagueTab>('top');
-  const [visibleCount, setVisibleCount] = useState(10);
-  const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
-
+  const [visibleCount, setVisibleCount] = useState(5);
+  const [detail, setDetail] = useState<{ title: string; body: string } | null>(null);
   const me = ranking?.members.find((person) => person.isMe);
-  const opens = (person: Profile) => () => {
-    hapticTap('light');
-    router.push({ pathname: '/profile/[id]', params: { id: person.id } });
-  };
-  const leaders = ranking?.members.slice(0, visibleCount) ?? [];
-  const accounts = ranking?.members.filter((person) => person.isAccount) ?? [];
-  const meInLeaders = me ? leaders.some((p) => p.id === me.id) : true;
-
-  const rewardFor = (person: Profile) =>
-    person.expectedReward > 0 ? person.expectedReward : getLeagueReward(person.rank, person.points);
 
   return (
-    <ThemedView style={styles.container}>
+    <ThemedView style={styles.page}>
       <GradientCard />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <SafeAreaView style={styles.safeArea}>
-          <TopBar />
+      <SafeAreaView style={styles.page}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          <Text style={styles.title}>Лига улыбок</Text>
 
-          <Text style={styles.headerTitle}>Лига улыбок</Text>
-
-          {!ranking && !error ? (
+          {!!error && (
             <>
-              <ShimmerCard height={160} />
-              <ShimmerCard height={180} />
+              <Text style={styles.muted} accessibilityRole="alert">{error}</Text>
+              <ButtonLink title="Повторить" onPress={reload} />
             </>
-          ) : (
+          )}
+          {!ranking && !error && <Text style={styles.muted}>Загружаем рейтинг…</Text>}
+
+          {ranking && (
             <>
-              {/* Личный рейтинг */}
-              <Animated.View entering={FadeInDown.duration(240)} style={styles.mainContainer}>
-                <View style={styles.topHeaderRow}>
-                  <View style={styles.badge}>
-                    <Image source={require('@/assets/icons/svgs/cup.svg')} style={{ width: 14, height: 14 }} contentFit="contain" />
-                    <Text style={styles.badgeText}>Личный рейтинг</Text>
+              {/* Моё место */}
+              {me && (
+                <View style={styles.card}>
+                  <View style={styles.cardTop}>
+                    <View style={styles.iconBox}>
+                      <Image source={require('@/assets/icons/svgs/cup.svg')} style={styles.icon} contentFit="contain" />
+                    </View>
+                    <View style={styles.main}>
+                      <Text style={styles.place}>{me.rank}-е место</Text>
+                      <Text style={styles.muted}>{me.points} очков · {ranking.size} участников</Text>
+                    </View>
+                    <Reward person={me} />
                   </View>
-                  {me && rewardFor(me) > 0 && <SpasiboPill bonus={rewardFor(me)} />}
-                </View>
-
-                <Text style={styles.rankBig}>{me ? `${me.rank}-е место` : 'Личный рейтинг'}</Text>
-                <Text style={styles.subText}>
-                  {me ? `${me.points} очков среди ${ranking?.size} участников` : error || 'Загружаем…'}
-                </Text>
-                {me && rewardFor(me) > 0 ? (
-                  <Text style={styles.myRewardText}>
-                    Ожидаемая награда в конце сезона: +{rewardFor(me).toLocaleString('ru-RU')} Спасибо
-                  </Text>
-                ) : (
-                  <Text style={styles.hintToTop}>Совершите оплату улыбкой от 150 ₽, чтобы войти в призовую зону</Text>
-                )}
-
-                {!!error && <ButtonLink title="Повторить" onPress={reload} />}
-
-                <View style={styles.chipsRow}>
-                  <View style={styles.metaChip}>
-                    <Image source={require('@/assets/icons/svgs/clock.svg')} style={{ width: 13, height: 13 }} contentFit="contain" />
-                    <Text style={styles.metaChipText}>
-                      {ranking ? 'До ' + new Date(ranking.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : '14 дней'}
-                    </Text>
+                  <View style={styles.badges}>
+                    <View style={styles.badge}>
+                      <Image source={require('@/assets/icons/svgs/clock.svg')} style={styles.badgeIcon} contentFit="contain" />
+                      <Text style={styles.badgeText}>До {new Date(ranking.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</Text>
+                    </View>
+                    <View style={styles.badge}>
+                      <Image source={require('@/assets/icons/svgs/calendar.svg')} style={styles.badgeIcon} contentFit="contain" />
+                      <Text style={styles.badgeText}>Сезон 14 дней</Text>
+                    </View>
                   </View>
-                  <View style={styles.metaChip}>
-                    <Image source={require('@/assets/icons/svgs/calendar.svg')} style={{ width: 13, height: 13 }} contentFit="contain" />
-                    <Text style={styles.metaChipText}>Сезон 14 дней</Text>
-                  </View>
-                </View>
-              </Animated.View>
-
-              {/* Лидеры сезона (Подиум с ожидаемой наградой) */}
-              <View style={styles.surfaceCard}>
-                <View style={styles.seasonHeader}>
-                  <Text style={styles.cardHeading}>Лидеры сезона</Text>
-                  <Image source={require('@/assets/icons/svgs/cup.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
-                </View>
-
-                <View style={styles.podiumRow}>
-                  {ranking &&
-                    [1, 0, 2].map((index, column) => {
-                      const person = ranking.members[index];
-                      if (!person) return null;
-                      const rw = rewardFor(person);
-                      return (
-                        <TouchableOpacity
-                          key={person.id}
-                          accessibilityRole="button"
-                          onPress={opens(person)}
-                          style={[
-                            styles.podiumSlot,
-                            [styles.podiumSecond, styles.podiumFirst, styles.podiumThird][column],
-                          ]}
-                        >
-                          <Avatar profile={person} size={34} />
-                          <Text style={styles.podiumRank}>{person.rank}</Text>
-                          <Text style={styles.podiumName} numberOfLines={1}>{person.name}</Text>
-                          <Text style={styles.podiumScore}>{person.points} оч.</Text>
-                          {rw > 0 && (
-                            <View style={{ marginTop: 4 }}>
-                              <SpasiboPill bonus={rw} />
-                            </View>
-                          )}
-                        </TouchableOpacity>
-                      );
-                    })}
-                </View>
-              </View>
-
-              {/* Анимированный переключатель Топ / Участники */}
-              <AnimatedSegmentTabs
-                value={tab}
-                onChange={setTab}
-                options={[
-                  { id: 'top', label: 'Топ лиги' },
-                  { id: 'accounts', label: `Аккаунты (${accounts.length})` },
-                ]}
-                style={{ marginBottom: 12 }}
-              />
-
-              {tab === 'top' ? (
-                <View style={styles.leaderboardCard}>
-                  {leaders.map((person, i) => {
-                    const rw = rewardFor(person);
-                    return (
-                      <React.Fragment key={person.id}>
-                        {i > 0 && !person.isMe && <View style={styles.separator} />}
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          onPress={opens(person)}
-                          style={person.isMe ? styles.myRow : styles.leaderRow}
-                        >
-                          <Text style={styles.leaderRank}>{person.rank}</Text>
-                          {person.isMe ? (
-                            <GlowingAvatar profile={person} size={34} multiplier={person.multiplier ?? 1} showBadge={false} />
-                          ) : (
-                            <Avatar profile={person} size={34} />
-                          )}
-                          <View style={{ flex: 1, marginLeft: 10 }}>
-                            <Text style={[styles.leaderName, person.isMe && styles.myText]} numberOfLines={1}>
-                              {person.isMe ? `Вы · ${person.name}` : person.name}
-                            </Text>
-                            <Text style={styles.leaderScore}>{person.points} оч.</Text>
-                          </View>
-                          {rw > 0 && <SpasiboPill bonus={rw} />}
-                        </TouchableOpacity>
-                      </React.Fragment>
-                    );
-                  })}
-
-                  {me && !meInLeaders && (
-                    <TouchableOpacity onPress={opens(me)} style={styles.myRow}>
-                      <Text style={styles.leaderRank}>{me.rank}</Text>
-                      <GlowingAvatar profile={me} size={34} multiplier={me.multiplier ?? 1} showBadge={false} />
-                      <View style={{ flex: 1, marginLeft: 10 }}>
-                        <Text style={[styles.leaderName, styles.myText]} numberOfLines={1}>Вы · {me.name}</Text>
-                        <Text style={styles.leaderScore}>{me.points} оч.</Text>
-                      </View>
-                      {rewardFor(me) > 0 && <SpasiboPill bonus={rewardFor(me)} />}
-                    </TouchableOpacity>
-                  )}
-
-                  {ranking && visibleCount < ranking.size && (
-                    <ButtonLink
-                      title="Показать ещё"
-                      variant="outline"
-                      onPress={() => setVisibleCount((c) => c + 15)}
-                    />
-                  )}
-                </View>
-              ) : (
-                <View style={styles.leaderboardCard}>
-                  {accounts.map((person, i) => {
-                    const rw = rewardFor(person);
-                    return (
-                      <React.Fragment key={person.id}>
-                        {i > 0 && !person.isMe && <View style={styles.separator} />}
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          onPress={opens(person)}
-                          style={person.isMe ? styles.myRow : styles.leaderRow}
-                        >
-                          <Text style={styles.leaderRank}>{person.rank}</Text>
-                          {person.isMe ? (
-                            <GlowingAvatar profile={person} size={34} multiplier={person.multiplier ?? 1} showBadge={false} />
-                          ) : (
-                            <Avatar profile={person} size={34} />
-                          )}
-                          <View style={{ flex: 1, marginLeft: 10 }}>
-                            <Text style={[styles.leaderName, person.isMe && styles.myText]} numberOfLines={1}>
-                              {person.name}{person.isMe ? ' · Вы' : ''}
-                            </Text>
-                            <Text style={styles.leaderScore}>{person.points} оч.</Text>
-                          </View>
-                          {rw > 0 && <SpasiboPill bonus={rw} />}
-                        </TouchableOpacity>
-                      </React.Fragment>
-                    );
-                  })}
-                  <ButtonLink title="Обновить рейтинг" variant="outline" onPress={reload} />
                 </View>
               )}
 
-              {/* Компактная плашка честной игры */}
-              <View style={styles.fairPlayRow}>
-                <View style={styles.fairChip}>
-                  <Text style={styles.fairNum}>до 3</Text>
-                  <Text style={styles.fairCap}>оплат в день</Text>
-                </View>
-                <View style={styles.fairChip}>
-                  <Text style={styles.fairNum}>от 150 ₽</Text>
-                  <Text style={styles.fairCap}>чек в зачёт</Text>
-                </View>
-                <View style={styles.fairChip}>
-                  <Text style={styles.fairNum}>+50</Text>
-                  <Text style={styles.fairCap}>очков за чек</Text>
-                </View>
-              </View>
-
-              {/* FAQ */}
-              <View style={styles.surfaceCard}>
-                {FAQ_ITEMS.map((item, idx) => {
-                  const isOpen = !!openIds[item.id];
+              {/* Лидеры сезона */}
+              <Text style={styles.section}>Лидеры сезона</Text>
+              <View style={[styles.card, styles.podium]}>
+                {[1, 0, 2].map((index) => {
+                  const person = ranking.members[index];
                   return (
-                    <View key={item.id}>
-                      {idx > 0 && <View style={styles.faqDivider} />}
+                    person && (
                       <TouchableOpacity
-                        style={styles.faqHeader}
-                        onPress={() => {
-                          hapticTap('light');
-                          setOpenIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
-                        }}
+                        key={person.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={'Открыть профиль ' + person.name}
+                        style={[styles.podiumSlot, index === 0 && styles.podiumFirst]}
+                        onPress={() => openProfile(person)}
                       >
-                        <Text style={styles.faqQuestion}>{item.question}</Text>
-                        <Text style={styles.faqChevron}>{isOpen ? '⌃' : '⌄'}</Text>
+                        <Avatar profile={person} size={44} />
+                        <Text style={styles.name} numberOfLines={1}>{person.name}</Text>
+                        <Text style={styles.muted}>{person.rank}-е место</Text>
+                        <Reward person={person} />
                       </TouchableOpacity>
-                      {isOpen && <Text style={styles.faqAnswer}>{item.answer}</Text>}
-                    </View>
+                    )
                   );
                 })}
               </View>
+
+              <Text style={styles.section}>Лидерборд</Text>
+              <PeopleList people={ranking.members.slice(0, visibleCount)} />
+              {visibleCount < ranking.size && (
+                <ButtonLink title="Показать ещё" variant="outline" onPress={() => setVisibleCount((count) => count + 12)} />
+              )}
+
+              <Text style={styles.section}>Аккаунты участников</Text>
+              <PeopleList people={ranking.members.filter((person) => person.isAccount)} />
+              <ButtonLink title="Обновить рейтинг" variant="outline" onPress={reload} />
             </>
           )}
-        </SafeAreaView>
-      </ScrollView>
+
+          <Text style={styles.section}>Правила</Text>
+          <InfoList items={rules} onSelect={setDetail} />
+        </ScrollView>
+      </SafeAreaView>
+      <DetailSheet detail={detail} onClose={() => setDetail(null)} />
     </ThemedView>
   );
 }
 
 const fontBold = 'OpenSans_700Bold';
-const fontSemi = 'OpenSans_600SemiBold';
 const fontRegular = 'OpenSans_400Regular';
-const darkText = '#102B25';
 const greenAccent = '#148F2C';
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { flex: 1 },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 96 },
-  headerTitle: { fontFamily: fontBold, fontSize: 28, color: darkText, marginBottom: 12 },
+  page: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
+  title: { fontFamily: fontBold, fontSize: 24, color: '#000000', marginBottom: 12 },
+  section: { fontFamily: fontBold, fontSize: 21, color: '#000000', marginTop: 16, marginBottom: 12 },
+  muted: { fontFamily: fontRegular, fontSize: 13, color: '#506761' },
 
-  mainContainer: {
-    padding: 18,
-    marginBottom: 14,
-    borderRadius: 24,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E6ECE9',
-  },
-  topHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
-  },
-  badgeText: { color: '#14532D', fontFamily: fontBold, fontSize: 12 },
-  rankBig: { fontFamily: fontBold, fontSize: 34, color: darkText },
-  subText: { fontFamily: fontRegular, fontSize: 14, color: '#506761', marginTop: 2 },
-  myRewardText: { fontFamily: fontBold, fontSize: 12, color: greenAccent, marginTop: 8 },
-  hintToTop: { fontFamily: fontSemi, fontSize: 12, color: '#506761', marginTop: 8 },
-  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  metaChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#F3F7F4',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  metaChipText: { fontFamily: fontSemi, fontSize: 12, color: darkText },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', padding: 16 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  place: { fontFamily: fontBold, fontSize: 21, color: '#000000' },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E6F3DC', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
+  badgeIcon: { width: 14, height: 14 },
+  badgeText: { fontFamily: fontBold, fontSize: 12, color: '#000000' },
 
-  surfaceCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    padding: 16,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#E6ECE9',
-  },
-  seasonHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  cardHeading: { fontFamily: fontBold, fontSize: 19, color: darkText },
-  podiumRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
-  podiumSlot: {
-    flex: 1,
-    borderRadius: 18,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-  },
-  podiumSecond: { backgroundColor: '#EFF2ED', minHeight: 136, justifyContent: 'center' },
-  podiumFirst: { backgroundColor: '#FFE298', minHeight: 160, justifyContent: 'center' },
-  podiumThird: { backgroundColor: '#F8E7DB', minHeight: 124, justifyContent: 'center' },
-  podiumRank: { fontFamily: fontBold, fontSize: 15, color: darkText, marginTop: 4 },
-  podiumName: { fontFamily: fontBold, fontSize: 13, color: darkText },
-  podiumScore: { fontFamily: fontRegular, fontSize: 12, color: '#475569' },
+  podium: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 12 },
+  podiumSlot: { flex: 1, alignItems: 'center', gap: 4, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 4, backgroundColor: '#F3F7F1' },
+  podiumFirst: { backgroundColor: '#FFE49C', paddingVertical: 24 },
 
-  leaderboardCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    padding: 14,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#E6ECE9',
-  },
-  leaderRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
-  myRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    backgroundColor: '#E6F7E8',
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: greenAccent,
-    marginVertical: 4,
-  },
-  leaderRank: { fontFamily: fontBold, fontSize: 15, color: '#14684D', width: 32 },
-  leaderName: { fontFamily: fontSemi, fontSize: 15, color: darkText },
-  myText: { fontFamily: fontBold, color: darkText },
-  leaderScore: { fontFamily: fontRegular, fontSize: 12, color: '#506761' },
-  separator: { height: 1, backgroundColor: '#F1F5F9', width: '100%' },
-
-  fairPlayRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  fairChip: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E6ECE9',
-  },
-  fairNum: { fontFamily: fontBold, fontSize: 16, color: greenAccent },
-  fairCap: { fontFamily: fontRegular, fontSize: 11, color: '#506761', marginTop: 2 },
-
-  faqHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
-  faqQuestion: { fontFamily: fontBold, fontSize: 15, color: darkText, flex: 1, paddingRight: 12 },
-  faqChevron: { fontFamily: fontBold, fontSize: 18, color: greenAccent },
-  faqAnswer: { fontFamily: fontRegular, fontSize: 13, lineHeight: 19, color: '#506761', marginTop: 6 },
-  faqDivider: { height: 1, backgroundColor: '#E8ECEB', marginVertical: 10 },
+  list: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 14 },
+  divider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  myRow: { backgroundColor: '#E6F3DC' },
+  rank: { fontFamily: fontBold, fontSize: 15, color: greenAccent, minWidth: 28 },
+  main: { flex: 1 },
+  name: { fontFamily: fontBold, fontSize: 15, color: '#000000' },
+  iconBox: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 20, height: 20 },
 });

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -10,44 +9,149 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { router } from 'expo-router';
 
 import {
   adminAdjustBonus,
   adminCreateCashpoint,
   adminDeleteCashpoint,
+  adminNotifyUser,
+  adminRefundPayment,
+  adminReleasePending,
   adminResetDemo,
+  adminRunLuckyDraw,
   adminSimulatePayment,
   adminToggleUserAdmin,
   adminUpdateCashpoint,
   adminUpdateConfig,
   formatPending,
+  loadAdminAnalytics,
   loadAdminCashpoints,
+  loadAdminDraws,
   loadAdminOverview,
+  loadAdminPayments,
   loadAdminUsers,
+  rubles,
+  type AdminAnalytics,
   type AdminOverview,
+  type AdminPaymentRow,
   type AdminUserRow,
   type CashCategory,
   type CashPoint,
+  type LuckyDrawItem,
 } from '@/api/home';
 import { ThemedView } from '@/components/themed-view';
-import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
-import { AnimatedSegmentTabs, ShimmerCard, hapticTap } from '@/components/AnimatedPrimitives';
 import { ButtonLink } from '@/components/ui/button/Button';
+import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import { useSession } from '@/services/session';
 
-type AdminTab = 'overview' | 'users' | 'cashpoints' | 'config';
+type AdminTab = 'analytics' | 'draw' | 'users' | 'cashpoints' | 'config';
+
+const TABS: { id: AdminTab; label: string }[] = [
+  { id: 'analytics', label: 'Аналитика' },
+  { id: 'draw', label: 'Розыгрыш' },
+  { id: 'users', label: 'Пользователи' },
+  { id: 'cashpoints', label: 'Кассы' },
+  { id: 'config', label: 'Настройки' },
+];
+
+function BarChart7Days({ data }: { data: AdminAnalytics['dailySeries'] }) {
+  const maxVal = Math.max(1, ...data.map((d) => d.smileCount + d.cardCount));
+  const width = 320;
+  const height = 150;
+  const barW = 22;
+
+  return (
+    <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={155}>
+      <Line x1="16" y1="120" x2={width - 12} y2="120" stroke="#E5E7EB" strokeWidth="1" />
+      <Line x1="16" y1="65" x2={width - 12} y2="65" stroke="#F1F5F9" strokeWidth="1" strokeDasharray="3 3" />
+      {data.map((d, idx) => {
+        const x = 22 + idx * 42;
+        const total = d.smileCount + d.cardCount;
+        const smileH = Math.round((d.smileCount / maxVal) * 95);
+        const cardH = Math.round((d.cardCount / maxVal) * 95);
+        const cardY = 120 - cardH;
+        const smileY = cardY - smileH;
+        return (
+          <React.Fragment key={d.day}>
+            {cardH > 0 && <Rect x={x} y={cardY} width={barW} height={cardH} rx="4" fill="#CBD5E1" />}
+            {smileH > 0 && <Rect x={x} y={smileY} width={barW} height={smileH} rx="4" fill="#148F2C" />}
+            {total > 0 && (
+              <SvgText x={x + barW / 2} y={Math.max(12, smileY - 4)} fontSize="10" fontWeight="700" fill="#102B25" textAnchor="middle">
+                {total}
+              </SvgText>
+            )}
+            <SvgText x={x + barW / 2} y="138" fontSize="10" fill="#506761" textAnchor="middle">
+              {d.label}
+            </SvgText>
+          </React.Fragment>
+        );
+      })}
+    </Svg>
+  );
+}
+
+function ShareTrendLineChart({ data }: { data: AdminAnalytics['dailySeries'] }) {
+  const width = 320;
+  const height = 140;
+  const pts = data.map((d, idx) => {
+    const x = 30 + idx * 44;
+    const y = 112 - Math.round((d.sharePercent / 100) * 86);
+    return { ...d, x, y };
+  });
+  const poly = pts.map((p) => `${p.x},${p.y}`).join(' ');
+
+  return (
+    <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={145}>
+      <Line x1="20" y1="26" x2={width - 14} y2="26" stroke="#F1F5F9" strokeWidth="1" strokeDasharray="3 3" />
+      <Line x1="20" y1="69" x2={width - 14} y2="69" stroke="#F1F5F9" strokeWidth="1" strokeDasharray="3 3" />
+      <Line x1="20" y1="112" x2={width - 14} y2="112" stroke="#E5E7EB" strokeWidth="1" />
+      <Polyline points={poly} fill="none" stroke="#148F2C" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      {pts.map((p) => (
+        <React.Fragment key={p.day}>
+          <Circle cx={p.x} cy={p.y} r="4.5" fill="#148F2C" stroke="#FFFFFF" strokeWidth="2" />
+          <SvgText x={p.x} y={Math.max(13, p.y - 8)} fontSize="9.5" fontWeight="700" fill="#148F2C" textAnchor="middle">
+            {p.sharePercent}%
+          </SvgText>
+          <SvgText x={p.x} y="130" fontSize="9.5" fill="#506761" textAnchor="middle">
+            {p.label}
+          </SvgText>
+        </React.Fragment>
+      ))}
+    </Svg>
+  );
+}
 
 export default function AdminScreen() {
   const { refreshStats } = useSession();
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [tab, setTab] = useState<AdminTab>('analytics');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [payments, setPayments] = useState<AdminPaymentRow[]>([]);
+  const [draws, setDraws] = useState<LuckyDrawItem[]>([]);
   const [cashpoints, setCashpoints] = useState<CashPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState('');
   const [error, setError] = useState('');
+
+  // Custom payment form (arbitrary amount)
+  const [payUserId, setPayUserId] = useState('');
+  const [payAmount, setPayAmount] = useState('350');
+  const [payMethod, setPayMethod] = useState<'smile' | 'card'>('smile');
+  const [payShop, setPayShop] = useState('Кофейня «Север»');
+  const [payDaysAgo, setPayDaysAgo] = useState('0');
+  const [payLucky, setPayLucky] = useState(false);
+
+  // Lucky draw optional target user
+  const [drawTargetId, setDrawTargetId] = useState<string>('');
+
+  // Notify form
+  const [notifyUserId, setNotifyUserId] = useState<string>('');
+  const [notifyTitle, setNotifyTitle] = useState('Персональное предложение СберУлыбки');
+  const [notifyBody, setNotifyBody] = useState('Оплатите сегодня улыбкой от 150 ₽ — удержите серию и удвойте шанс!');
 
   // Create cashpoint form
   const [cpTitle, setCpTitle] = useState('');
@@ -56,7 +160,7 @@ export default function AdminScreen() {
   const [cpLon, setCpLon] = useState('129.7335');
   const [cpLat, setCpLat] = useState('62.0281');
 
-  // Config inputs (whole Спасибо / rubles)
+  // Config inputs
   const [cfg3, setCfg3] = useState('15');
   const [cfg10, setCfg10] = useState('40');
   const [cfg30, setCfg30] = useState('100');
@@ -65,41 +169,66 @@ export default function AdminScreen() {
   const [cfgFive, setCfgFive] = useState('100');
   const [cfgMinRub, setCfgMinRub] = useState('150');
 
-  const applyOverviewData = useCallback((ov: AdminOverview, us: AdminUserRow[], cps: CashPoint[]) => {
-    setError('');
-    setOverview(ov);
-    setUsers(us);
-    setCashpoints(cps);
-    setCfg3(String(ov.config.streak_3 ?? 15));
-    setCfg10(String(ov.config.streak_10 ?? 40));
-    setCfg30(String(ov.config.streak_30 ?? 100));
-    setCfg100(String(ov.config.streak_100 ?? 1000));
-    setCfgShare(String(ov.config.trial_share ?? 50));
-    setCfgFive(String(ov.config.trial_five ?? 100));
-    setCfgMinRub(String(Math.round((ov.config.min_check_kopeks ?? 15000) / 100)));
-  }, []);
+  const applyAll = useCallback(
+    (
+      ov: AdminOverview,
+      an: AdminAnalytics,
+      us: AdminUserRow[],
+      pays: AdminPaymentRow[],
+      dr: LuckyDrawItem[],
+      cps: CashPoint[]
+    ) => {
+      setError('');
+      setOverview(ov);
+      setAnalytics(an);
+      setUsers(us);
+      setPayments(pays);
+      setDraws(dr);
+      setCashpoints(cps);
+      setPayUserId((prev) => prev || us[0]?.id || '');
+      setNotifyUserId((prev) => prev || us[0]?.id || '');
+      setCfg3(String(ov.config.streak_3 ?? 15));
+      setCfg10(String(ov.config.streak_10 ?? 40));
+      setCfg30(String(ov.config.streak_30 ?? 100));
+      setCfg100(String(ov.config.streak_100 ?? 1000));
+      setCfgShare(String(ov.config.trial_share ?? 50));
+      setCfgFive(String(ov.config.trial_five ?? 100));
+      setCfgMinRub(String(Math.round((ov.config.min_check_kopeks ?? 15000) / 100)));
+    },
+    []
+  );
 
   const loadAll = useCallback(async () => {
     try {
-      const [ov, us, cps] = await Promise.all([
+      const [ov, an, us, pays, dr, cps] = await Promise.all([
         loadAdminOverview(),
+        loadAdminAnalytics(),
         loadAdminUsers(),
+        loadAdminPayments(),
+        loadAdminDraws(),
         loadAdminCashpoints(),
       ]);
-      applyOverviewData(ov, us, cps);
+      applyAll(ov, an, us, pays, dr, cps);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Нет доступа к админ-панели');
     } finally {
       setLoading(false);
     }
-  }, [applyOverviewData]);
+  }, [applyAll]);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([loadAdminOverview(), loadAdminUsers(), loadAdminCashpoints()]).then(
-      ([ov, us, cps]) => {
+    void Promise.all([
+      loadAdminOverview(),
+      loadAdminAnalytics(),
+      loadAdminUsers(),
+      loadAdminPayments(),
+      loadAdminDraws(),
+      loadAdminCashpoints(),
+    ]).then(
+      ([ov, an, us, pays, dr, cps]) => {
         if (active) {
-          applyOverviewData(ov, us, cps);
+          applyAll(ov, an, us, pays, dr, cps);
           setLoading(false);
         }
       },
@@ -113,411 +242,625 @@ export default function AdminScreen() {
     return () => {
       active = false;
     };
-  }, [applyOverviewData]);
+  }, [applyAll]);
 
-  async function runAdminAction(fn: () => Promise<void>, message: string) {
+  async function runAdminAction(fn: () => Promise<string | void>, fallbackMsg: string) {
     if (busy) return;
     setBusy(true);
     setBanner('');
-    setError('');
     try {
-      await fn();
-      setBanner(message);
-      await loadAll();
-      await refreshStats();
+      const msg = await fn();
+      await Promise.all([loadAll(), refreshStats()]);
+      setBanner(typeof msg === 'string' && msg ? msg : fallbackMsg);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ошибка операции');
+      setBanner(e instanceof Error ? e.message : 'Ошибка выполнения операции');
     } finally {
       setBusy(false);
     }
   }
 
+  const parsedAmountRub = Math.max(10, Number(payAmount) || 250);
+  const frozenPayments = payments.filter((p) => p.pending > 0 && !p.refunded);
+
   return (
-    <ThemedView style={styles.container}>
+    <ThemedView style={styles.page}>
       <GradientCard />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <SafeAreaView style={styles.safeArea}>
-          <View style={styles.inner}>
-            <View style={styles.headerRow}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  hapticTap('light');
-                  if (router.canGoBack()) router.back();
-                  else router.replace('/');
-                }}
-                style={styles.backBtn}
-              >
-                <Text style={styles.backArrow}>‹</Text>
-              </Pressable>
+      <SafeAreaView style={styles.safe}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          <ButtonLink
+            title="‹ Назад"
+            variant="outline"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            style={{ alignSelf: 'flex-start', marginTop: 0 }}
+          />
+          <Text style={styles.title}>Админ-панель</Text>
+          <Text style={styles.subtitle}>Аналитика кейса, розыгрыш Счастливого чека, возвраты и терминал</Text>
 
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <View style={styles.titleRow}>
-                  <Text style={styles.title}>Админ-панель</Text>
-                  <View style={styles.adminBadge}>
-                    <Text style={styles.adminBadgeText}>ADMIN</Text>
-                  </View>
-                </View>
-                <Text style={styles.subtitle}>Управление демо, бонусами и картой</Text>
-              </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsRow}>
+            {TABS.map((t) => {
+              const active = tab === t.id;
+              return (
+                <TouchableOpacity
+                  key={t.id}
+                  style={[styles.tabChip, active && styles.tabChipActive]}
+                  onPress={() => setTab(t.id)}
+                >
+                  <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>{t.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
 
-              <Pressable onPress={() => void loadAll()} style={styles.refreshBtn}>
-                <Text style={styles.refreshText}>↻</Text>
-              </Pressable>
+          {!!banner && (
+            <View style={styles.banner}>
+              <Text style={styles.bannerText}>{banner}</Text>
             </View>
+          )}
 
-            <AnimatedSegmentTabs
-              value={tab}
-              onChange={setTab}
-              options={[
-                { id: 'overview', label: 'Обзор' },
-                { id: 'users', label: 'Люди' },
-                { id: 'cashpoints', label: 'Кассы' },
-                { id: 'config', label: 'Награды' },
-              ]}
-              style={{ marginBottom: 14 }}
-            />
-
-            {!!banner && (
-              <View style={styles.successBanner}>
-                <Text style={styles.successText}>{banner}</Text>
-              </View>
-            )}
-            {!!error && (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorText}>{error}</Text>
-              </View>
-            )}
-
-            {loading ? (
-              <>
-                <ShimmerCard height={120} />
-                <ShimmerCard height={140} />
-              </>
-            ) : tab === 'overview' && overview ? (
-              <View>
-                <View style={styles.kpiGrid}>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{overview.totalUsers}</Text>
-                    <Text style={styles.kpiLabel}>Аккаунтов</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{overview.smileSharePercent}%</Text>
-                    <Text style={styles.kpiLabel}>Доля улыбок</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{overview.smilePayments}</Text>
-                    <Text style={styles.kpiLabel}>Оплат улыбкой</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{overview.activeStreaks}</Text>
-                    <Text style={styles.kpiLabel}>Активных серий</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{overview.totalBonusBalance.toLocaleString('ru-RU')}</Text>
-                    <Text style={styles.kpiLabel}>Баланс Спасибо</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{formatPending(overview.totalPendingBonuses)}</Text>
-                    <Text style={styles.kpiLabel}>В холде 14 дн.</Text>
-                  </View>
-                </View>
-
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Быстрый сброс демо</Text>
-                  <Text style={styles.cardSub}>
-                    Вернёт исходные чеки, серии, испытания и балансы Марины и Артёма.
-                  </Text>
-                  <ButtonLink
-                    title="Сбросить демо-данные"
-                    variant="outline"
-                    loading={busy}
-                    onPress={() =>
-                      void runAdminAction(() => adminResetDemo().then(() => undefined), 'Демо-данные сброшены')
-                    }
-                  />
-                </View>
-              </View>
-            ) : tab === 'users' ? (
-              <View style={{ gap: 10 }}>
-                {users.map((u) => (
-                  <View key={u.id} style={styles.card}>
-                    <View style={styles.rowBetween}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle}>
-                          {u.name} {u.isAdmin ? '★' : ''}
-                        </Text>
-                        <Text style={styles.cardSub}>
-                          @{u.login} · {u.smilesTotal}/{u.paymentsTotal} улыбок · Серия {u.streak} дн.
-                        </Text>
-                      </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.bonusVal}>{u.balance.toLocaleString('ru-RU')} Спасибо</Text>
-                        {u.smilePaused && <Text style={styles.pausedTag}>Пауза</Text>}
-                      </View>
+          {loading ? (
+            <View style={styles.card}>
+              <Text style={styles.muted}>Загружаем аналитику и данные админ-панели…</Text>
+            </View>
+          ) : error ? (
+            <View style={styles.card}>
+              <Text style={styles.errorText}>{error}</Text>
+              <Text style={[styles.muted, { marginTop: 6 }]}>
+                Войдите под администратором («Марина» или admin / admin12345).
+              </Text>
+              <ButtonLink title="Обновить" onPress={() => void loadAll()} />
+            </View>
+          ) : (
+            <>
+              {/* TAB 1: АНАЛИТИКА */}
+              {tab === 'analytics' && analytics && overview && (
+                <>
+                  <View style={styles.gridRow}>
+                    <View style={styles.kpiCard}>
+                      <Text style={styles.kpiValue}>{analytics.mau}</Text>
+                      <Text style={styles.kpiLabel}>MAU (активны 30 дн.)</Text>
+                      <Text style={styles.kpiHint}>из {analytics.totalUsers} участников</Text>
                     </View>
-
-                    <View style={styles.actionsWrap}>
-                      <Pressable
-                        disabled={busy}
-                        onPress={() =>
-                          void runAdminAction(
-                            () => adminAdjustBonus(u.id, 50, 'Начисление от администратора').then(() => undefined),
-                            `+50 Спасибо → ${u.name}`
-                          )
-                        }
-                        style={styles.miniBtn}
-                      >
-                        <Text style={styles.miniBtnText}>+50 Спасибо</Text>
-                      </Pressable>
-                      <Pressable
-                        disabled={busy}
-                        onPress={() =>
-                          void runAdminAction(
-                            () => adminAdjustBonus(u.id, -50, 'Списание администратором').then(() => undefined),
-                            `-50 Спасибо → ${u.name}`
-                          )
-                        }
-                        style={styles.miniBtnOutline}
-                      >
-                        <Text style={styles.miniBtnOutlineText}>−50 Спасибо</Text>
-                      </Pressable>
-                      <Pressable
-                        disabled={busy}
-                        onPress={() =>
-                          void runAdminAction(
-                            () =>
-                              adminSimulatePayment(u.id, {
-                                method: 'smile',
-                                amountRub: 350,
-                                shop: 'Кофейня «Север»',
-                                luckyWin: false,
-                                daysAgo: 0,
-                              }).then(() => undefined),
-                            `Улыбка 350 ₽ → ${u.name}`
-                          )
-                        }
-                        style={styles.miniBtn}
-                      >
-                        <Text style={styles.miniBtnText}>+ Улыбка</Text>
-                      </Pressable>
-                      <Pressable
-                        disabled={busy}
-                        onPress={() =>
-                          void runAdminAction(
-                            () =>
-                              adminSimulatePayment(u.id, {
-                                method: 'smile',
-                                amountRub: 890,
-                                shop: 'Зелёный маркет',
-                                luckyWin: true,
-                                daysAgo: 0,
-                              }).then(() => undefined),
-                            `Счастливый чек 890 ₽ → ${u.name}`
-                          )
-                        }
-                        style={[styles.miniBtn, { backgroundColor: '#F59E0B' }]}
-                      >
-                        <Text style={styles.miniBtnText}>Счастливый чек</Text>
-                      </Pressable>
-                      <Pressable
-                        disabled={busy}
-                        onPress={() =>
-                          void runAdminAction(
-                            () =>
-                              adminSimulatePayment(u.id, {
-                                method: 'smile',
-                                amountRub: 220,
-                                shop: 'Кофе с собой',
-                                luckyWin: false,
-                                daysAgo: u.streak,
-                              }).then(() => undefined),
-                            `Серия продлена → ${u.name}`
-                          )
-                        }
-                        style={styles.miniBtnOutline}
-                      >
-                        <Text style={styles.miniBtnOutlineText}>+1 день стрика</Text>
-                      </Pressable>
-                      <Pressable
-                        disabled={busy}
-                        onPress={() =>
-                          void runAdminAction(
-                            () => adminToggleUserAdmin(u.id).then(() => undefined),
-                            `Роль обновлена: ${u.name}`
-                          )
-                        }
-                        style={styles.miniBtnOutline}
-                      >
-                        <Text style={styles.miniBtnOutlineText}>
-                          {u.isAdmin ? 'Снять админа' : 'Сделать админом'}
-                        </Text>
-                      </Pressable>
+                    <View style={styles.kpiCard}>
+                      <Text style={styles.kpiValue}>
+                        {analytics.retentionD7}% / {analytics.retentionD30}%
+                      </Text>
+                      <Text style={styles.kpiLabel}>Retention D7 / D30</Text>
+                      <Text style={styles.kpiHint}>возвращаемость</Text>
                     </View>
                   </View>
-                ))}
-              </View>
-            ) : tab === 'cashpoints' ? (
-              <View style={{ gap: 12 }}>
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Новая касса на карте</Text>
-                  <TextInput
-                    placeholder="Название (например, Кофейня «Улыбка»)"
-                    placeholderTextColor="#7D8D87"
-                    value={cpTitle}
-                    onChangeText={setCpTitle}
-                    style={styles.input}
-                  />
-                  <TextInput
-                    placeholder="Адрес"
-                    placeholderTextColor="#7D8D87"
-                    value={cpAddress}
-                    onChangeText={setCpAddress}
-                    style={styles.input}
-                  />
-                  <View style={styles.catRow}>
-                    {(['coffee', 'groceries', 'pharmacy'] as CashCategory[]).map((c) => (
+
+                  <View style={styles.gridRow}>
+                    <View style={styles.kpiCard}>
+                      <Text style={styles.kpiValue}>{analytics.smileSharePercent}%</Text>
+                      <Text style={styles.kpiLabel}>Доля оплат улыбкой</Text>
+                      <Text style={styles.kpiHint}>{overview.smilePayments} из {overview.totalPayments} чеков</Text>
+                    </View>
+                    <View style={styles.kpiCard}>
+                      <Text style={styles.kpiValue}>{analytics.engagementPercent}%</Text>
+                      <Text style={styles.kpiLabel}>Вовлечённость</Text>
+                      <Text style={styles.kpiHint}>доля с достижениями</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Динамика оплат за 7 дней</Text>
+                    <Text style={styles.muted}>Зелёный — оплата улыбкой · серый — картой</Text>
+                    <View style={{ marginTop: 8 }}>
+                      <BarChart7Days data={analytics.dailySeries} />
+                    </View>
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Тренд доли оплат улыбкой (%)</Text>
+                    <Text style={styles.muted}>Влияние серий и испытаний на ежедневную привычку</Text>
+                    <View style={{ marginTop: 8 }}>
+                      <ShareTrendLineChart data={analytics.dailySeries} />
+                    </View>
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Воронка вовлечённости и эффект</Text>
+                    {analytics.funnel.map((step) => (
+                      <View key={step.label} style={{ marginTop: 10 }}>
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.rowName}>{step.label}</Text>
+                          <Text style={styles.rowMeta}>{step.count} ({step.percent}%)</Text>
+                        </View>
+                        <View style={styles.track}>
+                          <View style={[styles.fill, { width: `${step.percent}%` }]} />
+                        </View>
+                      </View>
+                    ))}
+                    <View style={styles.impactBox}>
+                      <Text style={styles.impactTitle}>Влияние геймификации на активную базу</Text>
+                      <Text style={styles.muted}>
+                        До внедрения (кейс Сбера): {analytics.baselineActivePercent}% → с «СберУлыбкой»: {analytics.gamifiedActivePercent}%
+                      </Text>
+                      <Text style={[styles.muted, { marginTop: 4 }]}>
+                        Начислено: {analytics.creditedBonusesTotal} Спасибо · В холде (14 дн.): {analytics.frozenBonusesTotal} · Возвратов: {analytics.refundedCount}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Демо-стенд</Text>
+                    <ButtonLink
+                      title="Сбросить демо-данные (Марина и Артём)"
+                      variant="outline"
+                      loading={busy}
+                      onPress={() => void runAdminAction(async () => { await adminResetDemo(); }, 'Демо-данные сброшены')}
+                    />
+                  </View>
+                </>
+              )}
+
+              {/* TAB 2: РОЗЫГРЫШ, ЗАМОРОЗКА И ВОЗВРАТЫ */}
+              {tab === 'draw' && (
+                <>
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Розыгрыш «Счастливый чек»</Text>
+                    <Text style={styles.muted}>
+                      Выбирает оплату улыбкой от 150 ₽, замораживает 100% чека (до 2 000 Спасибо) на 14 дней и сразу отправляет уведомление победителю.
+                    </Text>
+                    <Text style={styles.inputLabel}>Участник розыгрыша (или все подряд)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 8 }}>
                       <TouchableOpacity
-                        key={c}
-                        onPress={() => setCpCategory(c)}
-                        style={[styles.catChip, cpCategory === c && styles.catChipActive]}
+                        style={[styles.pillChip, drawTargetId === '' && styles.pillChipActive]}
+                        onPress={() => setDrawTargetId('')}
                       >
-                        <Text style={[styles.catChipText, cpCategory === c && { color: '#FFFFFF' }]}>
-                          {c === 'coffee' ? 'Кофейня' : c === 'groceries' ? 'Продукты' : 'Аптека'}
-                        </Text>
+                        <Text style={[styles.pillChipText, drawTargetId === '' && styles.pillChipTextActive]}>Все участники</Text>
                       </TouchableOpacity>
+                      {users.map((u) => (
+                        <TouchableOpacity
+                          key={u.id}
+                          style={[styles.pillChip, drawTargetId === u.id && styles.pillChipActive]}
+                          onPress={() => setDrawTargetId(u.id)}
+                        >
+                          <Text style={[styles.pillChipText, drawTargetId === u.id && styles.pillChipTextActive]}>{u.name}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                    <ButtonLink
+                      title="Провести розыгрыш Счастливого чека"
+                      loading={busy}
+                      onPress={() =>
+                        void runAdminAction(async () => {
+                          const res = await adminRunLuckyDraw(drawTargetId || undefined);
+                          return `Победитель: ${res.winnerName} (${res.shop}) — +${res.prizeBonuses} Спасибо заморожено на 14 дн.`;
+                        }, 'Розыгрыш проведён')
+                      }
+                    />
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Замороженные бонусы ({frozenPayments.length})</Text>
+                    <Text style={styles.muted}>Холд 14 дней до окончания периода возврата</Text>
+                    {!frozenPayments.length ? (
+                      <Text style={[styles.muted, { marginTop: 8 }]}>Сейчас нет бонусов в заморозке</Text>
+                    ) : (
+                      frozenPayments.map((p) => (
+                        <View key={`${p.accountId}-${p.id}`} style={styles.subCard}>
+                          <View style={styles.rowBetween}>
+                            <Text style={styles.rowName}>{p.userName} · {p.shop}</Text>
+                            <Text style={styles.amberText}>+{formatPending(p.pending)} Спасибо</Text>
+                          </View>
+                          <Text style={styles.rowMeta}>Чек: {rubles(p.amount)} · ожидает подтверждения</Text>
+                          <View style={styles.actionsWrap}>
+                            <TouchableOpacity
+                              style={styles.smallGreenBtn}
+                              disabled={busy}
+                              onPress={() =>
+                                void runAdminAction(async () => {
+                                  const res = await adminReleasePending(p.accountId, p.id);
+                                  return `Разморожено +${res.releasedBonuses} Спасибо для ${p.userName}`;
+                                }, 'Бонусы разморожены')
+                              }
+                            >
+                              <Text style={styles.smallGreenText}>Разморозить</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.smallAmberBtn}
+                              disabled={busy}
+                              onPress={() =>
+                                void runAdminAction(async () => {
+                                  const halfRub = Math.max(1, Math.round(p.amount / 200));
+                                  const res = await adminRefundPayment(p.accountId, p.id, halfRub);
+                                  return `Частичный возврат ${halfRub} ₽: сторно ${res.clawbackBonuses} Спасибо`;
+                                }, 'Частичный возврат оформлен')
+                              }
+                            >
+                              <Text style={styles.smallAmberText}>Возврат 50%</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.smallRedBtn}
+                              disabled={busy}
+                              onPress={() =>
+                                void runAdminAction(async () => {
+                                  const res = await adminRefundPayment(p.accountId, p.id);
+                                  return `Полный возврат: замороженные ${res.clawbackBonuses} Спасибо аннулированы`;
+                                }, 'Возврат проведён')
+                              }
+                            >
+                              <Text style={styles.smallRedText}>Возврат 100%</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))
+                    )}
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>История розыгрышей ({draws.length})</Text>
+                    {!draws.length ? (
+                      <Text style={styles.muted}>Розыгрышей пока не было</Text>
+                    ) : (
+                      draws.map((d) => (
+                        <View key={d.id} style={styles.listRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.rowName}>{d.winnerName} · {d.shop}</Text>
+                            <Text style={styles.rowMeta}>Чек {rubles(d.checkAmount)} · статус: {d.status === 'credited' ? 'зачислено' : d.status === 'refunded' ? 'возврат' : 'холд 14 дн.'}</Text>
+                          </View>
+                          <Text style={styles.greenVal}>+{d.prizeBonuses}</Text>
+                        </View>
+                      ))
+                    )}
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Последние чеки (управление возвратами)</Text>
+                    {payments.slice(0, 10).map((p) => (
+                      <View key={`all-${p.accountId}-${p.id}`} style={styles.listRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.rowName}>{p.userName} · {p.shop}</Text>
+                          <Text style={styles.rowMeta}>
+                            {rubles(p.amount)} · {p.method === 'smile' ? 'Улыбкой' : 'Картой'}
+                            {p.refunded ? ' · ВОЗВРАТ' : p.refundedAmount > 0 ? ` · частич. возврат ${rubles(p.refundedAmount)}` : ''}
+                          </Text>
+                        </View>
+                        {!p.refunded && (
+                          <TouchableOpacity
+                            style={styles.smallRedBtn}
+                            disabled={busy}
+                            onPress={() =>
+                              void runAdminAction(async () => {
+                                await adminRefundPayment(p.accountId, p.id);
+                                return `Возврат чека ${rubles(p.amount)} (${p.shop}) оформлен`;
+                              }, 'Возврат оформлен')
+                            }
+                          >
+                            <Text style={styles.smallRedText}>Возврат</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
                     ))}
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <TextInput
-                      placeholder="Долгота"
-                      value={cpLon}
-                      onChangeText={setCpLon}
-                      keyboardType="numeric"
-                      style={[styles.input, { flex: 1 }]}
-                    />
-                    <TextInput
-                      placeholder="Широта"
-                      value={cpLat}
-                      onChangeText={setCpLat}
-                      keyboardType="numeric"
-                      style={[styles.input, { flex: 1 }]}
+                </>
+              )}
+
+              {/* TAB 3: ПОЛЬЗОВАТЕЛИ И ТЕРМИНАЛ */}
+              {tab === 'users' && (
+                <>
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Терминал: произвольная оплата</Text>
+                    <Text style={styles.muted}>Проведите покупку на любую сумму в ₽ от имени выбранного клиента</Text>
+
+                    <Text style={styles.inputLabel}>Пользователь</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {users.map((u) => (
+                        <TouchableOpacity
+                          key={u.id}
+                          style={[styles.pillChip, payUserId === u.id && styles.pillChipActive]}
+                          onPress={() => setPayUserId(u.id)}
+                        >
+                          <Text style={[styles.pillChipText, payUserId === u.id && styles.pillChipTextActive]}>{u.name}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+
+                    <Text style={styles.inputLabel}>Способ оплаты</Text>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      {(['smile', 'card'] as const).map((m) => (
+                        <TouchableOpacity
+                          key={m}
+                          style={[styles.pillChip, payMethod === m && styles.pillChipActive]}
+                          onPress={() => setPayMethod(m)}
+                        >
+                          <Text style={[styles.pillChipText, payMethod === m && styles.pillChipTextActive]}>
+                            {m === 'smile' ? 'Улыбкой' : 'Картой'}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+
+                    <View style={styles.gridRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.inputLabel}>Сумма (₽)</Text>
+                        <TextInput
+                          style={styles.input}
+                          keyboardType="numeric"
+                          value={payAmount}
+                          onChangeText={setPayAmount}
+                          placeholder="350"
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.inputLabel}>Дней назад</Text>
+                        <TextInput
+                          style={styles.input}
+                          keyboardType="numeric"
+                          value={payDaysAgo}
+                          onChangeText={setPayDaysAgo}
+                          placeholder="0"
+                        />
+                      </View>
+                    </View>
+
+                    <Text style={styles.inputLabel}>Торговая точка</Text>
+                    <TextInput style={styles.input} value={payShop} onChangeText={setPayShop} placeholder="Кофейня «Север»" />
+
+                    <Text style={styles.previewHint}>
+                      Расчёт: {payMethod === 'smile' && parsedAmountRub >= 150 ? '+50 очков в лиге' : '0 очков в лиге (улыбка от 150 ₽)'}
+                      {payLucky && payMethod === 'smile' ? ` · в холд +${Math.min(parsedAmountRub, 2000)} Спасибо` : ''}
+                    </Text>
+
+                    <View style={[styles.rowBetween, { marginTop: 8 }]}>
+                      <Text style={styles.rowName}>Счастливый чек (100% в холд 14 дн.)</Text>
+                      <Switch value={payLucky} onValueChange={setPayLucky} />
+                    </View>
+
+                    <ButtonLink
+                      title={`Провести оплату · ${parsedAmountRub} ₽`}
+                      loading={busy}
+                      onPress={() =>
+                        void runAdminAction(async () => {
+                          if (!payUserId) return 'Выберите пользователя';
+                          const res = await adminSimulatePayment(payUserId, {
+                            method: payMethod,
+                            amountRub: parsedAmountRub,
+                            shop: payShop.trim() || 'Кофейня «Север»',
+                            luckyWin: payLucky,
+                            daysAgo: Math.max(0, Math.min(30, Number(payDaysAgo) || 0)),
+                          });
+                          return `Проведено ${parsedAmountRub} ₽ · +${res.earnedPoints ?? 0} очков${res.pending ? ` · в холде +${formatPending(res.pending)} Спасибо` : ''}`;
+                        }, 'Оплата проведена')
+                      }
                     />
                   </View>
-                  <ButtonLink
-                    title="Добавить точку"
-                    loading={busy}
-                    onPress={() => {
-                      if (cpTitle.trim().length < 2 || cpAddress.trim().length < 2) {
-                        setError('Укажите название и адрес точки');
-                        return;
+
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Персональное уведомление клиенту</Text>
+                    <Text style={styles.inputLabel}>Получатель</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {users.map((u) => (
+                        <TouchableOpacity
+                          key={`n-${u.id}`}
+                          style={[styles.pillChip, notifyUserId === u.id && styles.pillChipActive]}
+                          onPress={() => setNotifyUserId(u.id)}
+                        >
+                          <Text style={[styles.pillChipText, notifyUserId === u.id && styles.pillChipTextActive]}>{u.name}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                    <Text style={styles.inputLabel}>Заголовок</Text>
+                    <TextInput style={styles.input} value={notifyTitle} onChangeText={setNotifyTitle} />
+                    <Text style={styles.inputLabel}>Текст сообщения</Text>
+                    <TextInput style={styles.input} value={notifyBody} onChangeText={setNotifyBody} multiline />
+                    <ButtonLink
+                      title="Отправить уведомление"
+                      loading={busy}
+                      onPress={() =>
+                        void runAdminAction(async () => {
+                          if (!notifyUserId) return 'Выберите получателя';
+                          await adminNotifyUser(notifyUserId, notifyTitle.trim() || 'СберУлыбка', notifyBody.trim() || 'Новое событие');
+                          return 'Персональное уведомление отправлено (появится на Главной у клиента)';
+                        }, 'Уведомление отправлено')
                       }
-                      void runAdminAction(
-                        () =>
-                          adminCreateCashpoint({
+                    />
+                  </View>
+
+                  {users.map((u) => (
+                    <View key={u.id} style={styles.card}>
+                      <View style={styles.rowBetween}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.rowName}>{u.name} {u.isAdmin ? '· Админ' : ''}</Text>
+                          <Text style={styles.rowMeta}>
+                            @{u.login} · серия {u.streak} дн. · улыбок {u.smilesTotal}/{u.paymentsTotal}
+                          </Text>
+                        </View>
+                        <Text style={styles.greenVal}>{u.balance} Спасибо</Text>
+                      </View>
+                      <View style={styles.actionsWrap}>
+                        {[50, 200, -50].map((delta) => (
+                          <TouchableOpacity
+                            key={delta}
+                            style={delta > 0 ? styles.smallGreenBtn : styles.smallRedBtn}
+                            disabled={busy}
+                            onPress={() =>
+                              void runAdminAction(async () => {
+                                await adminAdjustBonus(u.id, delta, delta > 0 ? 'Начисление админом' : 'Корректировка админом');
+                                return `${delta > 0 ? '+' : ''}${delta} Спасибо для ${u.name}`;
+                              }, 'Баланс обновлён')
+                            }
+                          >
+                            <Text style={delta > 0 ? styles.smallGreenText : styles.smallRedText}>
+                              {delta > 0 ? `+${delta}` : delta} Спасибо
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                        <TouchableOpacity
+                          style={styles.smallOutlineBtn}
+                          disabled={busy}
+                          onPress={() =>
+                            void runAdminAction(async () => {
+                              await adminToggleUserAdmin(u.id);
+                              return `Права ${u.name} обновлены`;
+                            }, 'Права обновлены')
+                          }
+                        >
+                          <Text style={styles.smallOutlineText}>{u.isAdmin ? 'Снять админа' : 'Сделать админом'}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))}
+                </>
+              )}
+
+              {/* TAB 4: КАССЫ */}
+              {tab === 'cashpoints' && (
+                <>
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Добавить точку на карту</Text>
+                    <Text style={styles.inputLabel}>Название</Text>
+                    <TextInput style={styles.input} value={cpTitle} onChangeText={setCpTitle} placeholder="Кофейня «Тёплая»" />
+                    <Text style={styles.inputLabel}>Адрес</Text>
+                    <TextInput style={styles.input} value={cpAddress} onChangeText={setCpAddress} placeholder="пр. Ленина, 10" />
+                    <Text style={styles.inputLabel}>Категория</Text>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      {([
+                        { id: 'coffee', label: 'Кофейни' },
+                        { id: 'groceries', label: 'Продукты' },
+                        { id: 'pharmacy', label: 'Аптеки' },
+                      ] as const).map((c) => (
+                        <TouchableOpacity
+                          key={c.id}
+                          style={[styles.pillChip, cpCategory === c.id && styles.pillChipActive]}
+                          onPress={() => setCpCategory(c.id)}
+                        >
+                          <Text style={[styles.pillChipText, cpCategory === c.id && styles.pillChipTextActive]}>{c.label}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <View style={styles.gridRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.inputLabel}>Долгота (lon)</Text>
+                        <TextInput style={styles.input} value={cpLon} onChangeText={setCpLon} keyboardType="numeric" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.inputLabel}>Широта (lat)</Text>
+                        <TextInput style={styles.input} value={cpLat} onChangeText={setCpLat} keyboardType="numeric" />
+                      </View>
+                    </View>
+                    <ButtonLink
+                      title="Добавить кассу"
+                      loading={busy}
+                      onPress={() =>
+                        void runAdminAction(async () => {
+                          if (!cpTitle.trim() || !cpAddress.trim()) return 'Укажите название и адрес';
+                          await adminCreateCashpoint({
                             title: cpTitle.trim(),
                             address: cpAddress.trim(),
                             category: cpCategory,
-                            lon: Number.parseFloat(cpLon) || 129.7335,
-                            lat: Number.parseFloat(cpLat) || 62.0281,
+                            lon: Number(cpLon) || 129.7335,
+                            lat: Number(cpLat) || 62.0281,
                             verifiedToday: true,
-                          }).then(() => {
-                            setCpTitle('');
-                            setCpAddress('');
-                          }),
-                        'Новая касса добавлена на карту'
-                      );
-                    }}
-                  />
-                </View>
+                          });
+                          setCpTitle('');
+                          setCpAddress('');
+                          return 'Касса добавлена на карту';
+                        }, 'Касса добавлена')
+                      }
+                    />
+                  </View>
 
-                {cashpoints.map((cp) => (
-                  <View key={cp.id} style={styles.card}>
-                    <View style={styles.rowBetween}>
-                      <View style={{ flex: 1, paddingRight: 8 }}>
-                        <Text style={styles.cardTitle}>{cp.title}</Text>
-                        <Text style={styles.cardSub}>{cp.address}</Text>
+                  {cashpoints.map((cp) => (
+                    <View key={cp.id} style={styles.card}>
+                      <View style={styles.rowBetween}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.rowName}>{cp.title}</Text>
+                          <Text style={styles.rowMeta}>{cp.address} · {cp.verifiedToday ? 'Проверено сегодня' : 'Не проверено'}</Text>
+                        </View>
                       </View>
-                      <Pressable
-                        disabled={busy}
-                        onPress={() =>
-                          void runAdminAction(
-                            () => adminDeleteCashpoint(cp.id),
-                            `Удалена точка ${cp.title}`
-                          )
-                        }
-                        style={styles.deleteBtn}
-                      >
-                        <Text style={styles.deleteText}>Удалить</Text>
-                      </Pressable>
+                      <View style={styles.actionsWrap}>
+                        <TouchableOpacity
+                          style={styles.smallGreenBtn}
+                          disabled={busy}
+                          onPress={() =>
+                            void runAdminAction(async () => {
+                              await adminUpdateCashpoint(cp.id, { verifiedToday: !cp.verifiedToday });
+                              return 'Статус проверки обновлён';
+                            }, 'Обновлено')
+                          }
+                        >
+                          <Text style={styles.smallGreenText}>{cp.verifiedToday ? 'Снять отметку' : 'Проверено сегодня'}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.smallRedBtn}
+                          disabled={busy}
+                          onPress={() =>
+                            void runAdminAction(async () => {
+                              await adminDeleteCashpoint(cp.id);
+                              return 'Касса удалена';
+                            }, 'Удалено')
+                          }
+                        >
+                          <Text style={styles.smallRedText}>Удалить</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                    <View style={[styles.rowBetween, { marginTop: 10 }]}>
-                      <Text style={styles.cardSub}>Проверено сегодня</Text>
-                      <Switch
-                        value={cp.verifiedToday}
-                        disabled={busy}
-                        trackColor={{ false: '#CBD5E1', true: '#148F2C' }}
-                        onValueChange={(val) =>
-                          void runAdminAction(
-                            () => adminUpdateCashpoint(cp.id, { verifiedToday: val }).then(() => undefined),
-                            `Статус «${cp.title}» обновлён`
-                          )
-                        }
-                      />
+                  ))}
+                </>
+              )}
+
+              {/* TAB 5: НАСТРОЙКИ */}
+              {tab === 'config' && (
+                <View style={styles.card}>
+                  <Text style={styles.sectionTitle}>Награды за серию и испытания</Text>
+                  <View style={styles.gridRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.inputLabel}>3 дня (Спасибо)</Text>
+                      <TextInput style={styles.input} keyboardType="numeric" value={cfg3} onChangeText={setCfg3} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.inputLabel}>10 дней (Спасибо)</Text>
+                      <TextInput style={styles.input} keyboardType="numeric" value={cfg10} onChangeText={setCfg10} />
                     </View>
                   </View>
-                ))}
-              </View>
-            ) : (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Награды за серию и испытания</Text>
-                <Text style={styles.cardSub}>Значения в целых бонусах Спасибо и рублях</Text>
-
-                <Text style={styles.fieldLabel}>Серия 3 дня (Спасибо)</Text>
-                <TextInput value={cfg3} onChangeText={setCfg3} keyboardType="numeric" style={styles.input} />
-
-                <Text style={styles.fieldLabel}>Серия 10 дней (Спасибо)</Text>
-                <TextInput value={cfg10} onChangeText={setCfg10} keyboardType="numeric" style={styles.input} />
-
-                <Text style={styles.fieldLabel}>Серия 30 дней (Спасибо)</Text>
-                <TextInput value={cfg30} onChangeText={setCfg30} keyboardType="numeric" style={styles.input} />
-
-                <Text style={styles.fieldLabel}>Серия 100 дней (Спасибо)</Text>
-                <TextInput value={cfg100} onChangeText={setCfg100} keyboardType="numeric" style={styles.input} />
-
-                <Text style={styles.fieldLabel}>Испытание «Доля улыбок» (Спасибо)</Text>
-                <TextInput value={cfgShare} onChangeText={setCfgShare} keyboardType="numeric" style={styles.input} />
-
-                <Text style={styles.fieldLabel}>Испытание «Пять улыбок» (Спасибо)</Text>
-                <TextInput value={cfgFive} onChangeText={setCfgFive} keyboardType="numeric" style={styles.input} />
-
-                <Text style={styles.fieldLabel}>Минимальный чек в зачёт (₽)</Text>
-                <TextInput value={cfgMinRub} onChangeText={setCfgMinRub} keyboardType="numeric" style={styles.input} />
-
-                <ButtonLink
-                  title="Сохранить настройки"
-                  loading={busy}
-                  onPress={() =>
-                    void runAdminAction(
-                      () =>
-                        adminUpdateConfig({
-                          streak_3: Number.parseInt(cfg3, 10) || 15,
-                          streak_10: Number.parseInt(cfg10, 10) || 40,
-                          streak_30: Number.parseInt(cfg30, 10) || 100,
-                          streak_100: Number.parseInt(cfg100, 10) || 1000,
-                          trial_share: Number.parseInt(cfgShare, 10) || 50,
-                          trial_five: Number.parseInt(cfgFive, 10) || 100,
-                          min_check_kopeks: Math.max(10, Number.parseInt(cfgMinRub, 10) || 150) * 100,
-                        }).then(() => undefined),
-                      'Настройки экономики сохранены'
-                    )
-                  }
-                />
-              </View>
-            )}
-          </View>
-        </SafeAreaView>
-      </ScrollView>
+                  <View style={styles.gridRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.inputLabel}>30 дней (Спасибо)</Text>
+                      <TextInput style={styles.input} keyboardType="numeric" value={cfg30} onChangeText={setCfg30} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.inputLabel}>100 дней (Спасибо)</Text>
+                      <TextInput style={styles.input} keyboardType="numeric" value={cfg100} onChangeText={setCfg100} />
+                    </View>
+                  </View>
+                  <View style={styles.gridRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.inputLabel}>Испытание: доля</Text>
+                      <TextInput style={styles.input} keyboardType="numeric" value={cfgShare} onChangeText={setCfgShare} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.inputLabel}>Испытание: 5 улыбок</Text>
+                      <TextInput style={styles.input} keyboardType="numeric" value={cfgFive} onChangeText={setCfgFive} />
+                    </View>
+                  </View>
+                  <Text style={styles.inputLabel}>Мин. чек для зачёта (₽)</Text>
+                  <TextInput style={styles.input} keyboardType="numeric" value={cfgMinRub} onChangeText={setCfgMinRub} />
+                  <ButtonLink
+                    title="Сохранить конфигурацию"
+                    loading={busy}
+                    onPress={() =>
+                      void runAdminAction(async () => {
+                        await adminUpdateConfig({
+                          streak_3: Number(cfg3) || 15,
+                          streak_10: Number(cfg10) || 40,
+                          streak_30: Number(cfg30) || 100,
+                          streak_100: Number(cfg100) || 1000,
+                          trial_share: Number(cfgShare) || 50,
+                          trial_five: Number(cfgFive) || 100,
+                          min_check_kopeks: Math.max(10, Number(cfgMinRub) || 150) * 100,
+                        });
+                        return 'Конфигурация сохранена';
+                      }, 'Сохранено')
+                    }
+                  />
+                </View>
+              )}
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
     </ThemedView>
   );
 }
@@ -526,50 +869,63 @@ const dark = '#102B25';
 const green = '#148F2C';
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { flex: 1 },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 40 },
-  inner: { maxWidth: 900, width: '100%', alignSelf: 'center' },
-  headerRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8, marginBottom: 14 },
-  backBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  backArrow: { fontFamily: 'OpenSans_700Bold', fontSize: 24, color: green, marginTop: -2 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontFamily: 'OpenSans_700Bold', fontSize: 24, color: dark },
-  adminBadge: { backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
-  adminBadgeText: { fontFamily: 'OpenSans_700Bold', fontSize: 10, color: '#B45309' },
-  subtitle: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#506761' },
-  refreshBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  refreshText: { fontFamily: 'OpenSans_700Bold', fontSize: 18, color: green },
+  page: { flex: 1 },
+  safe: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40, gap: 12 },
+  title: { fontFamily: 'OpenSans_700Bold', fontSize: 26, color: dark },
+  subtitle: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#506761', marginTop: -6 },
+  muted: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#506761' },
 
-  successBanner: { backgroundColor: '#DCFCE7', borderRadius: 14, padding: 12, marginBottom: 12 },
-  successText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#14532D' },
-  errorBanner: { backgroundColor: '#FEE2E2', borderRadius: 14, padding: 12, marginBottom: 12 },
-  errorText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#991B1B' },
+  tabsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
+  tabChip: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 9 },
+  tabChipActive: { backgroundColor: '#DCFCE7', borderColor: green },
+  tabChipText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark },
+  tabChipTextActive: { color: green },
 
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  kpiCard: { flexBasis: '48%', flexGrow: 1, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, borderWidth: 1, borderColor: '#E6ECE9' },
-  kpiVal: { fontFamily: 'OpenSans_700Bold', fontSize: 24, color: green },
-  kpiLabel: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#506761', marginTop: 2 },
+  banner: { backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: green, borderRadius: 14, padding: 12 },
+  bannerText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark },
 
-  card: { backgroundColor: '#FFFFFF', borderRadius: 22, padding: 16, borderWidth: 1, borderColor: '#E6ECE9' },
+  gridRow: { flexDirection: 'row', gap: 10 },
+  kpiCard: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, borderWidth: 1, borderColor: '#E5E7EB' },
+  kpiValue: { fontFamily: 'OpenSans_700Bold', fontSize: 22, color: green },
+  kpiLabel: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark, marginTop: 2 },
+  kpiHint: { fontFamily: 'OpenSans_400Regular', fontSize: 11, color: '#64748B', marginTop: 2 },
+
+  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#E5E7EB' },
+  subCard: { backgroundColor: '#F8FAFC', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: '#E5E7EB', marginTop: 10 },
+  sectionTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 18, color: dark, marginBottom: 4 },
+
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 16, color: dark },
-  cardSub: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#506761', marginTop: 2 },
-  bonusVal: { fontFamily: 'OpenSans_700Bold', fontSize: 14, color: green },
-  pausedTag: { fontFamily: 'OpenSans_700Bold', fontSize: 11, color: '#D97706' },
+  rowName: { fontFamily: 'OpenSans_700Bold', fontSize: 14, color: dark },
+  rowMeta: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#506761', marginTop: 2 },
+  greenVal: { fontFamily: 'OpenSans_700Bold', fontSize: 15, color: green },
+  amberText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#B45309' },
 
-  actionsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
-  miniBtn: { backgroundColor: green, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
-  miniBtnText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: '#FFFFFF' },
-  miniBtnOutline: { borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, backgroundColor: '#F8FAFC' },
-  miniBtnOutlineText: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12, color: dark },
+  track: { height: 7, borderRadius: 4, backgroundColor: '#E5E7EB', overflow: 'hidden', marginTop: 4 },
+  fill: { height: '100%', backgroundColor: green, borderRadius: 4 },
+  impactBox: { backgroundColor: '#F0FDF4', borderRadius: 14, padding: 12, marginTop: 14, borderWidth: 1, borderColor: '#BBF7D0' },
+  impactTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark, marginBottom: 4 },
 
-  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginTop: 8, fontFamily: 'OpenSans_400Regular', color: dark, backgroundColor: '#F8FAFC' },
-  fieldLabel: { fontFamily: 'OpenSans_600SemiBold', fontSize: 13, color: dark, marginTop: 12 },
-  catRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  catChip: { flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center' },
-  catChipActive: { backgroundColor: green },
-  catChipText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark },
-  deleteBtn: { backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 },
-  deleteText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: '#B91C1C' },
+  listRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9', gap: 8 },
+  actionsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+
+  pillChip: { backgroundColor: '#F1F5F9', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  pillChipActive: { backgroundColor: green },
+  pillChipText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark },
+  pillChipTextActive: { color: '#FFFFFF' },
+
+  inputLabel: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12, color: '#45665B', marginTop: 10, marginBottom: 4 },
+  input: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: dark },
+  previewHint: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12, color: green, marginTop: 8 },
+
+  smallGreenBtn: { backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
+  smallGreenText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: green },
+  smallAmberBtn: { backgroundColor: '#FEF3C7', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
+  smallAmberText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: '#92400E' },
+  smallRedBtn: { backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
+  smallRedText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: '#B91C1C' },
+  smallOutlineBtn: { borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
+  smallOutlineText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark },
+
+  errorText: { fontFamily: 'OpenSans_700Bold', fontSize: 15, color: '#B91C1C' },
 });

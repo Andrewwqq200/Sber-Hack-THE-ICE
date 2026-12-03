@@ -1,13 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 
 import { loadHome, loadProfile } from '../../api/home';
+import { Avatar } from '../../components/demo-ui';
 import { ButtonLink } from '../../components/ui/button/Button';
 import { GradientCard } from '../../components/ui/gradientCard/GradientCard';
-import { GlowingAvatar, ShimmerCard, hapticTap } from '../../components/AnimatedPrimitives';
 import { useDemoData } from '../../hooks/use-demo-data';
 import { useSession } from '../../services/session';
 
@@ -20,7 +20,6 @@ export default function ProfileScreen() {
   const { data: home } = useDemoData(loadHome);
 
   const back = () => {
-    hapticTap('light');
     if (router.canGoBack()) router.back();
     else router.replace('/league');
   };
@@ -34,26 +33,18 @@ export default function ProfileScreen() {
     <SafeAreaView style={styles.page}>
       <GradientCard />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <Pressable accessibilityRole="button" onPress={back} style={styles.backBtn}>
-          <Text style={styles.backArrow}>‹</Text>
-        </Pressable>
+        <ButtonLink title="‹ Назад" variant="outline" onPress={back} style={{ alignSelf: 'flex-start', marginTop: 0 }} />
 
         <Text style={styles.pageTitle}>{isMe ? 'Аккаунт' : 'Участник'}</Text>
 
         {!person && !error ? (
-          <>
-            <ShimmerCard height={140} />
-            <ShimmerCard height={90} />
-          </>
+          <View style={styles.heroCard}>
+            <Text style={styles.muted}>Загружаем профиль…</Text>
+          </View>
         ) : person ? (
           <>
-            {/* Профиль */}
             <View style={styles.heroCard}>
-              <GlowingAvatar
-                profile={person}
-                size={68}
-                multiplier={isMe ? (person.multiplier ?? stats.multiplier) : 1}
-              />
+              <Avatar profile={person} size={64} />
               <View style={{ flex: 1, marginLeft: 14 }}>
                 <Text style={styles.heroName}>{person.name}</Text>
                 <Text style={styles.muted}>{person.city} · Лига улыбок</Text>
@@ -72,7 +63,6 @@ export default function ProfileScreen() {
               </View>
             </View>
 
-            {/* Метрики */}
             <View style={styles.row}>
               <View style={styles.metricCard}>
                 <Text style={styles.metricValue}>{person.rank}</Text>
@@ -99,18 +89,11 @@ export default function ProfileScreen() {
               </View>
             )}
 
-            {/* Разделы */}
             {isMe && (
               <>
                 <Text style={styles.sectionTitle}>Ваши разделы</Text>
                 <View style={styles.sectionsCard}>
-                  <TouchableOpacity
-                    style={styles.sectionRow}
-                    onPress={() => {
-                      hapticTap('light');
-                      router.push('/trials');
-                    }}
-                  >
+                  <TouchableOpacity style={styles.sectionRow} onPress={() => router.push('/trials')}>
                     <View style={styles.sectionIcon}>
                       <Image source={require('@/assets/icons/svgs/target.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
                     </View>
@@ -123,13 +106,7 @@ export default function ProfileScreen() {
 
                   <View style={styles.divider} />
 
-                  <TouchableOpacity
-                    style={styles.sectionRow}
-                    onPress={() => {
-                      hapticTap('light');
-                      router.push('/streak');
-                    }}
-                  >
+                  <TouchableOpacity style={styles.sectionRow} onPress={() => router.push('/streak')}>
                     <View style={[styles.sectionIcon, { backgroundColor: '#FEF3C7' }]}>
                       <Image source={require('@/assets/icons/svgs/fire.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
                     </View>
@@ -142,13 +119,7 @@ export default function ProfileScreen() {
 
                   <View style={styles.divider} />
 
-                  <TouchableOpacity
-                    style={styles.sectionRow}
-                    onPress={() => {
-                      hapticTap('light');
-                      router.push('/achievements');
-                    }}
-                  >
+                  <TouchableOpacity style={styles.sectionRow} onPress={() => router.push('/achievements')}>
                     <View style={styles.sectionIcon}>
                       <Image source={require('@/assets/icons/svgs/cup.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
                     </View>
@@ -161,13 +132,7 @@ export default function ProfileScreen() {
 
                   <View style={styles.divider} />
 
-                  <TouchableOpacity
-                    style={styles.sectionRow}
-                    onPress={() => {
-                      hapticTap('light');
-                      router.navigate('/bonuses');
-                    }}
-                  >
+                  <TouchableOpacity style={styles.sectionRow} onPress={() => router.navigate('/bonuses')}>
                     <View style={styles.sectionIcon}>
                       <Image source={require('@/assets/icons/svgs/gift.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
                     </View>
@@ -180,13 +145,7 @@ export default function ProfileScreen() {
 
                   <View style={styles.divider} />
 
-                  <TouchableOpacity
-                    style={styles.sectionRow}
-                    onPress={() => {
-                      hapticTap('light');
-                      router.navigate('/trust');
-                    }}
-                  >
+                  <TouchableOpacity style={styles.sectionRow} onPress={() => router.navigate('/trust')}>
                     <View style={styles.sectionIcon}>
                       <Image source={require('@/assets/icons/svgs/lock.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
                     </View>
@@ -200,19 +159,13 @@ export default function ProfileScreen() {
                   {isAdmin && (
                     <>
                       <View style={styles.divider} />
-                      <TouchableOpacity
-                        style={styles.sectionRow}
-                        onPress={() => {
-                          hapticTap('medium');
-                          router.push('/admin');
-                        }}
-                      >
+                      <TouchableOpacity style={styles.sectionRow} onPress={() => router.push('/admin')}>
                         <View style={[styles.sectionIcon, { backgroundColor: '#FEF3C7' }]}>
                           <Image source={require('@/assets/icons/svgs/bolt.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.sectionName}>Админ-панель</Text>
-                          <Text style={styles.sectionSub}>Бонусы, точки карты и настройки</Text>
+                          <Text style={styles.sectionSub}>Аналитика, розыгрыш, терминал и кассы</Text>
                         </View>
                         <Text style={styles.chevron}>›</Text>
                       </TouchableOpacity>
@@ -249,22 +202,20 @@ const green = '#148F2C';
 const styles = StyleSheet.create({
   page: { flex: 1 },
   content: { padding: 16, paddingBottom: 40, gap: 12 },
-  backBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  backArrow: { fontFamily: 'OpenSans_700Bold', fontSize: 24, color: green, marginTop: -2 },
-  pageTitle: { color: dark, fontFamily: 'OpenSans_700Bold', fontSize: 28 },
+  pageTitle: { color: dark, fontFamily: 'OpenSans_700Bold', fontSize: 26 },
 
-  heroCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 24, padding: 18, borderWidth: 1, borderColor: '#E6ECE9' },
-  heroName: { fontFamily: 'OpenSans_700Bold', fontSize: 22, color: dark },
+  heroCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, borderWidth: 1, borderColor: '#E5E7EB' },
+  heroName: { fontFamily: 'OpenSans_700Bold', fontSize: 21, color: dark },
   statusRow: { marginTop: 6 },
   statusText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: green },
 
   row: { flexDirection: 'row', gap: 10 },
-  metricCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, gap: 2, flex: 1, borderWidth: 1, borderColor: '#E6ECE9' },
-  metricValue: { fontFamily: 'OpenSans_700Bold', color: '#14684D', fontSize: 24 },
+  metricCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, gap: 2, flex: 1, borderWidth: 1, borderColor: '#E5E7EB' },
+  metricValue: { fontFamily: 'OpenSans_700Bold', color: green, fontSize: 24 },
   muted: { color: '#506761', fontFamily: 'OpenSans_400Regular', fontSize: 13 },
 
   sectionTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 20, color: dark, marginTop: 4 },
-  sectionsCard: { backgroundColor: '#FFFFFF', borderRadius: 24, paddingHorizontal: 14, borderWidth: 1, borderColor: '#E6ECE9' },
+  sectionsCard: { backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 14, borderWidth: 1, borderColor: '#E5E7EB' },
   sectionRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
   sectionIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },
   sectionName: { fontFamily: 'OpenSans_700Bold', fontSize: 16, color: dark },

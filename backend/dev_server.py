@@ -50,9 +50,31 @@ DDL_STATEMENTS = [
         shop text NOT NULL,
         paid_at text NOT NULL,
         pending integer NOT NULL DEFAULT 0,
+        refunded integer NOT NULL DEFAULT 0,
+        refunded_amount integer NOT NULL DEFAULT 0,
         PRIMARY KEY (account_id, id)
     )""",
     "CREATE INDEX IF NOT EXISTS smile_account_payment_time ON smile_payments(account_id, paid_at)",
+    """CREATE TABLE IF NOT EXISTS smile_lucky_draws (
+        id varchar(48) PRIMARY KEY,
+        winner_account_id text NOT NULL REFERENCES smile_accounts(id) ON DELETE CASCADE,
+        winner_name varchar(80) NOT NULL,
+        payment_id varchar(80) NOT NULL,
+        shop varchar(120) NOT NULL,
+        check_amount integer NOT NULL,
+        prize_bonuses integer NOT NULL,
+        status varchar(24) NOT NULL DEFAULT 'frozen',
+        created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""",
+    """CREATE TABLE IF NOT EXISTS smile_notifications (
+        id varchar(64) PRIMARY KEY,
+        account_id text NOT NULL REFERENCES smile_accounts(id) ON DELETE CASCADE,
+        kind varchar(32) NOT NULL,
+        title varchar(140) NOT NULL,
+        body text NOT NULL,
+        is_read integer NOT NULL DEFAULT 0,
+        created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""",
     """CREATE TABLE IF NOT EXISTS smile_challenge_claims (
         account_id text NOT NULL REFERENCES smile_accounts(id) ON DELETE CASCADE,
         week_start text NOT NULL,
@@ -123,6 +145,14 @@ async def init_local_db(reset: bool = False):
     async with engine.begin() as db:
         for stmt in DDL_STATEMENTS:
             await db.execute(text(stmt))
+        cols = {
+            row[1]
+            for row in (await db.execute(text("PRAGMA table_info(smile_payments)"))).all()
+        }
+        if "refunded" not in cols:
+            await db.execute(text("ALTER TABLE smile_payments ADD COLUMN refunded integer NOT NULL DEFAULT 0"))
+        if "refunded_amount" not in cols:
+            await db.execute(text("ALTER TABLE smile_payments ADD COLUMN refunded_amount integer NOT NULL DEFAULT 0"))
         await reset_demo_data(db, reset=reset)
 
 

@@ -44,12 +44,16 @@ async def reset_demo_data(db, reset=False):
         ))
 
     if reset:
+        await db.execute(text("""
+            DELETE FROM smile_lucky_draws WHERE winner_account_id IN (:marina, :artem)
+        """), dict(marina=db_uuid(MARINA), artem=db_uuid(ARTEM)))
         for table in (
             "smile_payments",
             "smile_challenge_claims",
             "smile_trial_rewards",
             "smile_streak_rewards",
             "smile_bonus_ledger",
+            "smile_notifications",
         ):
             await db.execute(text(f"""
                 DELETE FROM {table} WHERE account_id IN (:marina, :artem)
@@ -79,6 +83,11 @@ async def reset_demo_data(db, reset=False):
             paid=db_dt(now - timedelta(days=days)),
             pending=86822 if index == 0 else 0,
         ))
+    await db.execute(text("""
+        INSERT INTO smile_lucky_draws(id, winner_account_id, winner_name, payment_id, shop, check_amount, prize_bonuses, status, created_at)
+        VALUES('draw-seed-0', :account, 'Марина К.', 'seed-0', 'Зелёный маркет', 86822, 868, 'frozen', :created_at)
+        ON CONFLICT DO NOTHING
+    """), dict(account=db_uuid(MARINA), created_at=db_dt(now)))
 
 
 async def seed(reset=False):

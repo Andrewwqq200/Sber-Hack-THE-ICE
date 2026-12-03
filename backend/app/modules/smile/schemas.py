@@ -20,12 +20,34 @@ class Payment(BaseModel):
     method: Method
     paidAt: datetime
     pending: int
+    refunded: bool = False
+    refundedAmount: int = 0
 
 
 class Notification(BaseModel):
     id: str
     title: str
     body: str
+
+
+class InboxNotification(BaseModel):
+    id: str
+    kind: str
+    title: str
+    body: str
+    createdAt: datetime
+
+
+class LuckyDrawItem(BaseModel):
+    id: str
+    winnerAccountId: str
+    winnerName: str
+    paymentId: str
+    shop: str
+    checkAmount: int
+    prizeBonuses: int
+    status: str
+    createdAt: datetime
 
 
 class Achievement(BaseModel):
@@ -61,6 +83,7 @@ class Reward(BaseModel):
     title: str
     bonus: int
     claimedAt: datetime
+    status: Literal["credited", "frozen", "refunded"] = "credited"
 
 
 class TrustSettings(BaseModel):
@@ -89,6 +112,8 @@ class Dashboard(BaseModel):
     history: list[Payment]
     achievements: list[Achievement]
     notification: Notification | None = None
+    inbox: list[InboxNotification] = Field(default_factory=list)
+    lastDraw: LuckyDrawItem | None = None
     pendingBonuses: int = 0
     trust: TrustSettings = Field(default_factory=TrustSettings)
     isAdmin: bool = False
@@ -193,3 +218,60 @@ class AdminConfigUpdate(BaseModel):
     trial_share: int | None = Field(default=None, ge=0, le=50000)
     trial_five: int | None = Field(default=None, ge=0, le=50000)
     min_check_kopeks: int | None = Field(default=None, ge=1000, le=1000000)
+
+
+class AdminPaymentRow(BaseModel):
+    accountId: str
+    userName: str
+    id: str
+    shop: str
+    amount: int
+    method: Method
+    paidAt: datetime
+    pending: int
+    refunded: bool = False
+    refundedAmount: int = 0
+
+
+class AdminDrawRequest(BaseModel):
+    userId: UUID | None = None
+
+
+class AdminRefundRequest(BaseModel):
+    refundRub: int | None = Field(default=None, ge=1, le=100000)
+
+
+class AdminNotifyUser(BaseModel):
+    title: str = Field(min_length=2, max_length=120)
+    body: str = Field(min_length=2, max_length=400)
+
+
+class AnalyticsDailyPoint(BaseModel):
+    day: str
+    label: str
+    smileCount: int
+    cardCount: int
+    sharePercent: int
+    volumeRub: int
+
+
+class AnalyticsFunnelStep(BaseModel):
+    label: str
+    count: int
+    percent: int
+
+
+class AdminAnalytics(BaseModel):
+    mau: int
+    totalUsers: int
+    retentionD7: int
+    retentionD30: int
+    smileSharePercent: int
+    engagementPercent: int
+    baselineActivePercent: int
+    gamifiedActivePercent: int
+    frozenBonusesTotal: int
+    creditedBonusesTotal: int
+    refundedCount: int
+    dailySeries: list[AnalyticsDailyPoint]
+    funnel: list[AnalyticsFunnelStep]

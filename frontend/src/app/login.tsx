@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
+
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
-import { SmileBrandIcon } from '@/components/AnimatedPrimitives';
 import { useSession } from '@/services/session';
 
 export default function LoginScreen() {
@@ -43,7 +44,7 @@ export default function LoginScreen() {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <View style={styles.brandRow}>
           <View style={styles.logoBox}>
-            <SmileBrandIcon size={28} />
+            <Image source={require('@/assets/icons/svgs/verity.svg')} style={{ width: 28, height: 28 }} contentFit="contain" />
           </View>
           <View>
             <Text style={styles.title}>СберУлыбка</Text>
@@ -129,6 +130,8 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: 26,
     backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -137,10 +140,10 @@ const styles = StyleSheet.create({
   sub: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#25473E' },
   card: {
     backgroundColor: '#fff',
-    borderRadius: 24,
+    borderRadius: 20,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#E6ECE9',
+    borderColor: '#E5E7EB',
   },
   label: { fontFamily: 'OpenSans_600SemiBold', marginTop: 10, marginBottom: 4, color: '#102B25', fontSize: 13 },
   input: {

@@ -91,6 +91,7 @@ def test_app_routes_and_schemas():
         "/api/demo/streak/{days}/claim",
         "/api/demo/trust",
         "/api/demo/cashpoints",
+        "/api/demo/notifications/{notif_id}/read",
         "/api/demo/league",
         "/api/demo/profiles/{profile_id}",
         "/api/demo/admin/overview",
@@ -98,10 +99,17 @@ def test_app_routes_and_schemas():
         "/api/demo/admin/users/{user_id}/bonus",
         "/api/demo/admin/users/{user_id}/payment",
         "/api/demo/admin/users/{user_id}/toggle-admin",
+        "/api/demo/admin/users/{user_id}/notify",
         "/api/demo/admin/cashpoints",
         "/api/demo/admin/cashpoints/{cp_id}",
         "/api/demo/admin/config",
         "/api/demo/admin/reset-demo",
+        "/api/demo/admin/payments",
+        "/api/demo/admin/lucky-check/draws",
+        "/api/demo/admin/lucky-check/draw",
+        "/api/demo/admin/payments/{account_id}/{payment_id}/release",
+        "/api/demo/admin/payments/{account_id}/{payment_id}/refund",
+        "/api/demo/admin/analytics",
     }
     assert expected.issubset(route_paths)
 
@@ -148,6 +156,8 @@ def test_dashboard_builder_async():
         "streak_rewards": repository.streak_rewards,
         "bonus_ledger": repository.bonus_ledger,
         "account_meta": repository.account_meta,
+        "unread_notifications": repository.unread_notifications,
+        "last_lucky_draw": repository.last_lucky_draw,
         "claimed_this_week": repository.claimed_this_week,
         "total_claims": repository.total_claims,
     }
@@ -158,6 +168,8 @@ def test_dashboard_builder_async():
         async def _streaks(_db, _acc): return []
         async def _ledger(_db, _acc): return []
         async def _meta(_db, _acc): return {"bonus_adjustment": 0, "is_admin": True, "no_pin_limit": 1000, "smile_paused": False, "biometrics_enabled": True}
+        async def _inbox(_db, _acc): return []
+        async def _draw(_db): return None
         async def _claimed(_db, _acc, _wk): return False
         async def _tot(_db, _acc): return 0
 
@@ -167,6 +179,8 @@ def test_dashboard_builder_async():
         repository.streak_rewards = _streaks
         repository.bonus_ledger = _ledger
         repository.account_meta = _meta
+        repository.unread_notifications = _inbox
+        repository.last_lucky_draw = _draw
         repository.claimed_this_week = _claimed
         repository.total_claims = _tot
 
@@ -184,6 +198,23 @@ def test_dashboard_builder_async():
         assert len(result.trials) == 2
         assert [s.days for s in result.streakRewards] == [3, 10, 30, 100]
         assert len(result.achievements) == 6
+
+        # Verify refunded checks are excluded from active stats/pending but visible in history
+        fixtures_with_refund = [
+            *fixtures,
+            {"id": "ref-1", "method": "smile", "amount": 50000, "shop": "Возвратный", "paid_at": now, "pending": 50000, "refunded": True, "refunded_amount": 50000},
+        ]
+        async def _hist_ref(_db, _acc, _now): return fixtures_with_refund
+        repository.payment_history = _hist_ref
+        coro2 = services.dashboard(None, "acc-1", now)
+        try:
+            while True:
+                coro2.send(None)
+        except StopIteration as stop:
+            res2 = stop.value
+        assert (res2.smiles, res2.total, res2.qualified, res2.percent) == (5, 7, 4, 71)
+        assert res2.pendingBonuses == 86822
+        assert any(p.id == "ref-1" and p.refunded for p in res2.history)
     finally:
         for k, v in originals.items():
             setattr(repository, k, v)

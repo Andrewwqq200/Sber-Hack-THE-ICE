@@ -37,7 +37,7 @@ def now_param():
 
 async def payment_history(db, account_id, now):
     result = await db.execute(text("""
-        SELECT id, method, amount, shop, paid_at, pending
+        SELECT id, method, amount, shop, paid_at, pending, refunded, refunded_amount
         FROM smile_payments WHERE account_id = :account AND paid_at <= :now ORDER BY paid_at DESC, id
     """), {"now": db_dt(now), "account": db_uuid(account_id)})
     return result.mappings().all()
@@ -146,7 +146,7 @@ async def season_claims(db, start, end):
 
 async def season_payments(db, start, now):
     return (await db.execute(text("""
-        SELECT account_id, method, amount, shop, paid_at FROM smile_payments
+        SELECT account_id, method, amount, shop, paid_at, refunded, refunded_amount FROM smile_payments
         WHERE paid_at >= :start AND paid_at <= :now ORDER BY paid_at DESC, id
     """), {"start": db_dt(start), "now": db_dt(now)})).mappings().all()
 
@@ -309,9 +309,9 @@ async def admin_users(db):
 
 async def all_payments_for_admin(db):
     return (await db.execute(text("""
-        SELECT account_id, id, method, amount, shop, paid_at, pending
+        SELECT account_id, id, method, amount, shop, paid_at, pending, refunded, refunded_amount
         FROM smile_payments
-        ORDER BY paid_at DESC
+        ORDER BY paid_at DESC, id DESC
     """))).mappings().all()
 
 
@@ -374,3 +374,213 @@ async def toggle_user_admin(db, user_id):
             RETURNING id, is_admin
         """), {"uid": db_uuid(user_id)})).mappings().one_or_none()
     return dict(row) if row else None
+
+
+async def add_notification(db, account_id, kind: str, title: str, body: str, notif_id: str | None = None):
+    nid = notif_id or f"ntf-{uuid4().hex[:16]}"
+    await db.execute(text("""
+        INSERT INTO smile_notifications(id, account_id, kind, title, body, is_read, created_at)
+        VALUES(:id, :account, :kind, :title, :body, :is_read, :created_at)
+    """), {
+        "id": nid,
+        "account": db_uuid(account_id),
+        "kind": kind,
+        "title": title,
+        "body": body,
+        "is_read": False,
+        "created_at": now_param(),
+    })
+    return nid
+
+
+async def unread_notifications(db, account_id):
+    return (await db.execute(text("""
+        SELECT id, kind, title, body, created_at
+        FROM smile_notifications
+        WHERE account_id = :account AND is_read = :unread
+        ORDER BY created_at DESC, id DESC
+        LIMIT 10
+    """), {"account": db_uuid(account_id), "unread": False})).mappings().all()
+
+
+async def mark_notification_read(db, account_id, notif_id: str) -> bool:
+    res = await db.execute(text("""
+        UPDATE smile_notifications
+        SET is_read = :read
+        WHERE id = :id AND account_id = :account
+        RETURNING id
+    """), {"read": True, "id": notif_id, "account": db_uuid(account_id)})
+    return res.scalar_one_or_none() is not None
+
+
+async def create_lucky_draw(
+    db,
+    winner_account_id,
+    winner_name: str,
+    payment_id: str,
+    shop: str,
+    check_amount: int,
+    prize_bonuses: int,
+    status: str = "frozen",
+):
+    draw_id = f"draw-{uuid4().hex[:12]}"
+    created = now_param()
+    await db.execute(text("""
+        INSERT INTO smile_lucky_draws(id, winner_account_id, winner_name, payment_id, shop, check_amount, prize_bonuses, status, created_at)
+        VALUES(:id, :winner, :wname, :pid, :shop, :chk, :prize, :status, :created)
+    """), {
+        "id": draw_id,
+        "winner": db_uuid(winner_account_id),
+        "wname": winner_name,
+        "pid": payment_id,
+        "shop": shop,
+        "chk": check_amount,
+        "prize": prize_bonuses,
+        "status": status,
+        "created": created,
+    })
+    return {
+        "id": draw_id,
+        "winner_account_id": str(winner_account_id),
+        "winner_name": winner_name,
+        "payment_id": payment_id,
+        "shop": shop,
+        "check_amount": check_amount,
+        "prize_bonuses": prize_bonuses,
+        "status": status,
+        "created_at": created,
+    }
+
+
+async def list_lucky_draws(db, limit: int = 15):
+    return (await db.execute(text("""
+        SELECT id, winner_account_id, winner_name, payment_id, shop, check_amount, prize_bonuses, status, created_at
+        FROM smile_lucky_draws
+        ORDER BY created_at DESC, id DESC
+        LIMIT :lim
+    """), {"lim": limit})).mappings().all()
+
+
+async def last_lucky_draw(db):
+    row = (await db.execute(text("""
+        SELECT id, winner_account_id, winner_name, payment_id, shop, check_amount, prize_bonuses, status, created_at
+        FROM smile_lucky_draws
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+    """))).mappings().one_or_none()
+    return dict(row) if row else None
+
+
+async def set_payment_pending(db, account_id, payment_id: str, pending_kopeks: int):
+    await db.execute(text("""
+        UPDATE smile_payments
+        SET pending = :pending
+        WHERE account_id = :acc AND id = :pid
+    """), {"pending": pending_kopeks, "acc": db_uuid(account_id), "pid": payment_id})
+
+
+async def release_payment_pending(db, account_id, payment_id: str):
+    acc = db_uuid(account_id)
+    row = (await db.execute(text("""
+        SELECT pending, shop FROM smile_payments
+        WHERE account_id = :acc AND id = :pid
+    """), {"acc": acc, "pid": payment_id})).mappings().one_or_none()
+    if row is None or int(row["pending"] or 0) <= 0:
+        return None
+    bonuses = max(1, round(int(row["pending"]) / 100))
+    await db.execute(text("""
+        UPDATE smile_payments SET pending = 0 WHERE account_id = :acc AND id = :pid
+    """), {"acc": acc, "pid": payment_id})
+    await db.execute(text("""
+        UPDATE smile_accounts SET bonus_adjustment = bonus_adjustment + :bonuses WHERE id = :acc
+    """), {"bonuses": bonuses, "acc": acc})
+    await db.execute(text("""
+        UPDATE smile_lucky_draws SET status = 'credited'
+        WHERE winner_account_id = :acc AND payment_id = :pid
+    """), {"acc": acc, "pid": payment_id})
+    await add_bonus_ledger(
+        db,
+        account_id,
+        kind="lucky_check",
+        title="Счастливый чек (разморожено)",
+        subtitle=row["shop"],
+        amount=bonuses,
+        status="credited",
+    )
+    await add_notification(
+        db,
+        account_id,
+        kind="release",
+        title="Бонусы разморожены!",
+        body=f"+{bonuses} Спасибо за чек в «{row['shop']}» зачислены на ваш баланс.",
+    )
+    return {"releasedBonuses": bonuses}
+
+
+async def refund_payment(db, account_id, payment_id: str, refund_kopeks: int | None):
+    acc = db_uuid(account_id)
+    row = (await db.execute(text("""
+        SELECT id, method, amount, shop, pending, refunded, refunded_amount
+        FROM smile_payments
+        WHERE account_id = :acc AND id = :pid
+    """), {"acc": acc, "pid": payment_id})).mappings().one_or_none()
+    if row is None:
+        return None
+    amount = int(row["amount"])
+    pending = int(row["pending"] or 0)
+    actual_refund = amount if (refund_kopeks is None or refund_kopeks >= amount) else refund_kopeks
+    is_full = actual_refund >= amount
+    new_pending = 0 if is_full else round(pending * (amount - actual_refund) / amount)
+    clawback_kopeks = pending - new_pending
+    clawback_bonuses = round(clawback_kopeks / 100)
+
+    await db.execute(text("""
+        UPDATE smile_payments
+        SET pending = :pending, refunded = :refunded, refunded_amount = :ref_amt
+        WHERE account_id = :acc AND id = :pid
+    """), {
+        "pending": new_pending,
+        "refunded": is_full,
+        "ref_amt": actual_refund,
+        "acc": acc,
+        "pid": payment_id,
+    })
+    if is_full:
+        await db.execute(text("""
+            UPDATE smile_lucky_draws SET status = 'refunded'
+            WHERE winner_account_id = :acc AND payment_id = :pid
+        """), {"acc": acc, "pid": payment_id})
+    if clawback_kopeks > 0 or is_full:
+        await add_bonus_ledger(
+            db,
+            account_id,
+            kind="refund",
+            title="Возврат покупки" if is_full else "Частичный возврат",
+            subtitle=f"{row['shop']} · сторно {clawback_bonuses} Спасибо",
+            amount=-clawback_bonuses if clawback_bonuses > 0 else 0,
+            status="refunded",
+        )
+    if is_full:
+        body = (
+            f"Чек на {round(actual_refund / 100)} ₽ в «{row['shop']}» возвращён. "
+            + (f"Замороженные бонусы ({clawback_bonuses} Спасибо) аннулированы." if clawback_bonuses > 0 else "Чек исключён из прогресса.")
+        )
+    else:
+        body = (
+            f"Частичный возврат {round(actual_refund / 100)} ₽ в «{row['shop']}». "
+            + (f"Сторно {clawback_bonuses} Спасибо, остаток в холде: {round(new_pending / 100)}." if clawback_kopeks > 0 else "Прогресс сохранён.")
+        )
+    await add_notification(
+        db,
+        account_id,
+        kind="refund",
+        title="Возврат по чеку" if is_full else "Частичный возврат",
+        body=body,
+    )
+    return {
+        "ok": True,
+        "refundedAmount": actual_refund,
+        "isFullRefund": is_full,
+        "clawbackBonuses": clawback_bonuses,
+        "remainingPending": new_pending,
+    }

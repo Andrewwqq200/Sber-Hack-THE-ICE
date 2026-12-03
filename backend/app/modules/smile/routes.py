@@ -88,6 +88,13 @@ async def get_cashpoints(account=Depends(get_account)):
         return await services.cashpoints(db, include_inactive=False)
 
 
+@router.post("/notifications/{notif_id}/read", status_code=204)
+async def read_notification(notif_id: str, account=Depends(get_account)):
+    async with engine.begin() as db:
+        await repository.mark_notification_read(db, account["id"], notif_id)
+    return None
+
+
 @router.get("/league", response_model=League)
 async def league(account=Depends(get_account)):
     async with engine.connect() as db:

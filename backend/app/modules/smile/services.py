@@ -8,7 +8,9 @@ from app.modules.smile.schemas import (
     Achievement,
     CashPoint,
     Dashboard,
+    InboxNotification,
     League,
+    LuckyDrawItem,
     Notification,
     Payment,
     Profile,
@@ -176,13 +178,14 @@ def reward_history(trial_rows, streak_rows, ledger_rows=None):
         for row in streak_rows
     ]
     for row in ledger_rows or []:
-        if row["status"] == "credited" and int(row["amount"]) != 0:
+        if row["status"] in ("credited", "refunded") and (int(row["amount"]) != 0 or row["status"] == "refunded"):
             rewards.append(
                 Reward(
                     id=str(row["id"]),
                     title=row["title"],
                     bonus=int(row["amount"]),
                     claimedAt=as_dt(row["created_at"]),
+                    status="refunded" if row["status"] == "refunded" else "credited",
                 )
             )
     return sorted(rewards, key=lambda reward: reward.claimedAt, reverse=True)
@@ -209,15 +212,18 @@ async def dashboard(db, account_id, now=None):
     cfg = await repository.get_config(db)
     min_check = cfg.get("min_check_kopeks", MIN_PAYMENT)
     rows = await repository.payment_history(db, account_id, now)
-    week = [row for row in rows if local_day(row["paid_at"]) >= today - timedelta(days=6)]
+    active_rows = [row for row in rows if not row.get("refunded")]
+    week = [row for row in active_rows if local_day(row["paid_at"]) >= today - timedelta(days=6)]
     smiling = [row for row in week if row["method"] == "smile"]
-    days = {local_day(row["paid_at"]) for row in rows if row["method"] == "smile"}
+    days = {local_day(row["paid_at"]) for row in active_rows if row["method"] == "smile"}
     eligible = [row for row in smiling if row["amount"] >= min_check]
     qualifying_days = {local_day(row["paid_at"]) for row in eligible}
     rewards = await repository.trial_rewards(db, account_id)
     streak_claims = await repository.streak_rewards(db, account_id)
     ledger_rows = await repository.bonus_ledger(db, account_id)
     meta = await repository.account_meta(db, account_id)
+    inbox_rows = await repository.unread_notifications(db, account_id)
+    last_draw_row = await repository.last_lucky_draw(db)
 
     streak = streak_length(days, today)
     wk = week_key(now)
@@ -229,7 +235,23 @@ async def dashboard(db, account_id, now=None):
         0,
         sum(int(row["bonus"]) for row in [*rewards, *streak_claims]) + int(meta["bonus_adjustment"]),
     )
-    pending_total = sum(int(row["pending"] or 0) for row in rows)
+    pending_total = sum(int(row["pending"] or 0) for row in active_rows)
+
+    last_draw = (
+        LuckyDrawItem(
+            id=last_draw_row["id"],
+            winnerAccountId=str(last_draw_row["winner_account_id"]),
+            winnerName=last_draw_row["winner_name"],
+            paymentId=last_draw_row["payment_id"],
+            shop=last_draw_row["shop"],
+            checkAmount=int(last_draw_row["check_amount"]),
+            prizeBonuses=int(last_draw_row["prize_bonuses"]),
+            status=last_draw_row["status"],
+            createdAt=as_dt(last_draw_row["created_at"]),
+        )
+        if last_draw_row
+        else None
+    )
 
     return Dashboard(
         smiles=len(smiling),
@@ -251,10 +273,23 @@ async def dashboard(db, account_id, now=None):
                 method=row["method"],
                 paidAt=as_dt(row["paid_at"]),
                 pending=int(row["pending"] or 0),
+                refunded=bool(row.get("refunded", False)),
+                refundedAmount=int(row.get("refunded_amount") or 0),
             )
             for row in rows[:30]
         ],
-        achievements=achievements(rows, await repository.total_claims(db, account_id)),
+        achievements=achievements(active_rows, await repository.total_claims(db, account_id)),
+        inbox=[
+            InboxNotification(
+                id=row["id"],
+                kind=row["kind"],
+                title=row["title"],
+                body=row["body"],
+                createdAt=as_dt(row["created_at"]),
+            )
+            for row in inbox_rows
+        ],
+        lastDraw=last_draw,
         pendingBonuses=pending_total,
         trust=TrustSettings(
             noPinLimit=int(meta["no_pin_limit"]),
@@ -290,7 +325,7 @@ def eligible_season_payments(rows, start, min_check=MIN_PAYMENT):
     daily, by_shop = Counter(), Counter()
     count = 0
     for row in reversed(rows):
-        if as_dt(row["paid_at"]) < start or row["method"] != "smile" or row["amount"] < min_check:
+        if row.get("refunded") or as_dt(row["paid_at"]) < start or row["method"] != "smile" or row["amount"] < min_check:
             continue
         day = local_day(row["paid_at"])
         key = (day, row["shop"])
