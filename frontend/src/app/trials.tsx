@@ -8,6 +8,7 @@ import { ProgressCard } from '@/components/progress-card';
 import { BackButton } from '@/components/ui/BackButton';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { useClaim } from '@/hooks/use-claim';
 import { useDemoData } from '@/hooks/use-demo-data';
 
@@ -28,7 +29,7 @@ export default function TrialsScreen() {
           {data ? (
             <>
               <Text style={styles.muted}>
-                Выполнено {trials.filter((item) => item.done).length} из {trials.length}. Награда за каждое — купон партнёра.
+                Выполнено {trials.filter((item) => item.done).length} из {trials.length}. Награда за каждое: купон партнёра.
               </Text>
               {trials.map((item, idx) => (
                 <FadeInItem key={item.id} delay={idx * 55}>
@@ -72,10 +73,12 @@ export default function TrialsScreen() {
                 Все испытания недели: купон Okko на 30 дней и +50 очков лиги
               </Text>
             </>
-          ) : (
-            <Text style={styles.muted} accessibilityRole={error ? 'alert' : 'text'}>
-              {error || 'Загружаем испытания…'}
+          ) : error ? (
+            <Text style={styles.muted} accessibilityRole="alert">
+              {error}
             </Text>
+          ) : (
+            <ListSkeleton count={3} />
           )}
           {!!claimError && <Text style={styles.errorText} accessibilityRole="alert">{claimError}</Text>}
           {!!error && <ButtonLink title="Повторить" onPress={reload} />}
@@ -86,7 +89,7 @@ export default function TrialsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F3F3F3' },
+  page: { flex: 1, backgroundColor: '#F2F4F3' },
   safeArea: { flex: 1, zIndex: 1 },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
   title: { color: '#000000', fontFamily: 'OpenSans_700Bold', fontSize: 30, marginTop: 4 },

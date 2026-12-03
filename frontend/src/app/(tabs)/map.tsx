@@ -51,7 +51,7 @@ function distanceMeters([lng1, lat1]: [number, number], [lng2, lat2]: [number, n
 }
 
 const formatDistance = (m: number | null) =>
-  m == null ? '—' : m < 1000 ? Math.round(m / 10) * 10 + ' м' : (m / 1000).toFixed(1).replace('.', ',') + ' км';
+  m == null ? '–' : m < 1000 ? Math.round(m / 10) * 10 + ' м' : (m / 1000).toFixed(1).replace('.', ',') + ' км';
 
 const openIn2Gis = (coords: [number, number]) => {
   const url = `https://2gis.ru/yakutsk/geo/${coords[0]},${coords[1]}`;
@@ -143,7 +143,7 @@ const build2GisHtml = (apiKey: string, points: CashPoint[], userLocation: [numbe
 </body>
 </html>`;
 
-const buildOsmLeafletHtml = (points: CashPoint[], userLocation: [number, number] | null, nearestId: string | null) => `<!DOCTYPE html>
+const build2GisRasterHtml = (points: CashPoint[], userLocation: [number, number] | null, nearestId: string | null) => `<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
@@ -168,9 +168,10 @@ const buildOsmLeafletHtml = (points: CashPoint[], userLocation: [number, number]
     const center = userLoc ? [userLoc[1], userLoc[0]] : (pts[0] ? [pts[0].coords[1], pts[0].coords[0]] : [62.0281, 129.7335]);
     const map = L.map('map', { zoomControl: true, attributionControl: false }).setView(center, 15);
     L.control.attribution({ prefix: false }).addTo(map);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '© OSM',
+    L.tileLayer('https://tile{s}.maps.2gis.com/tiles?x={x}&y={y}&z={z}&v=1', {
+      subdomains: ['0', '1', '2', '3'],
+      maxZoom: 18,
+      attribution: '© 2ГИС',
     }).addTo(map);
     const bounds = [];
     if (userLoc) {
@@ -263,7 +264,7 @@ export default function MapScreen() {
     () =>
       KEY
         ? build2GisHtml(KEY, points, userLocation, nearest?.id ?? null)
-        : buildOsmLeafletHtml(points, userLocation, nearest?.id ?? null),
+        : build2GisRasterHtml(points, userLocation, nearest?.id ?? null),
     [points, userLocation, nearest]
   );
 
@@ -390,24 +391,21 @@ export default function MapScreen() {
 const dark = '#102B25';
 const green = '#148F2C';
 
-const cardShadow = {
+const cardFlat = {
   backgroundColor: '#FFFFFF',
   borderRadius: 24,
-  shadowColor: '#0F2A22',
-  shadowOpacity: 0.05,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 2,
+  borderWidth: 1,
+  borderColor: 'rgba(15,42,34,0.06)',
 };
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F3F3F3' },
+  container: { flex: 1, backgroundColor: '#F2F4F3' },
   safe: { flex: 1, zIndex: 1 },
   scroll: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 100 },
   h1: { fontFamily: 'OpenSans_700Bold', fontSize: 30, color: '#000000', marginTop: 0 },
   sub: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#38534A', marginTop: 2, marginBottom: 10 },
   search: {
-    ...cardShadow,
+    ...cardFlat,
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 20,
@@ -420,22 +418,19 @@ const s = StyleSheet.create({
   chip: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(15,42,34,0.06)',
     paddingHorizontal: 10,
     paddingVertical: 7,
     flexShrink: 1,
     alignItems: 'center',
-    shadowColor: '#0F2A22',
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
   },
-  chipActive: { backgroundColor: '#DCFCE7' },
+  chipActive: { backgroundColor: '#DCFCE7', borderColor: 'rgba(20,143,44,0.22)' },
   chipText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark },
   chipTextActive: { color: green },
 
   mapBox: {
-    ...cardShadow,
+    ...cardFlat,
     height: 225,
     overflow: 'hidden',
     backgroundColor: '#E6ECE8',
@@ -443,7 +438,7 @@ const s = StyleSheet.create({
   },
 
   hint: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#506761', marginBottom: 12 },
-  card: { ...cardShadow, padding: 16, marginBottom: 12 },
+  card: { ...cardFlat, padding: 16, marginBottom: 12 },
   cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   distanceChip: { backgroundColor: '#F1F5F9', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },

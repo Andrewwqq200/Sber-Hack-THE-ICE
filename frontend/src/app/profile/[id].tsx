@@ -4,13 +4,14 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 
-import { loadHome, loadProfile } from '../../api/home';
+import { formatPending, loadHome, loadProfile } from '../../api/home';
 import { Avatar } from '../../components/demo-ui';
 import { FadeInItem } from '../../components/Motion';
 import { BackButton } from '../../components/ui/BackButton';
 import { ButtonLink } from '../../components/ui/button/Button';
 import { GradientCard } from '../../components/ui/gradientCard/GradientCard';
 import { ProgressCircle } from '../../components/ui/progressCircle/ProgressCircle';
+import { ProfileSkeleton } from '../../components/ui/Skeleton';
 import { useDemoData } from '../../hooks/use-demo-data';
 import { useSession } from '../../services/session';
 
@@ -43,9 +44,7 @@ export default function ProfileScreen() {
           <Text style={styles.pageTitle}>{isMe ? 'Аккаунт' : 'Участник'}</Text>
 
           {!person && !error ? (
-            <View style={styles.heroCard}>
-              <Text style={styles.muted}>Загружаем профиль…</Text>
-            </View>
+            <ProfileSkeleton />
           ) : person ? (
             <>
               <FadeInItem delay={0}>
@@ -115,6 +114,11 @@ export default function ProfileScreen() {
                           {(person.balance ?? home?.balance ?? 0).toLocaleString('ru-RU')}
                         </Text>
                         <Text style={styles.muted}>Бонусов Спасибо</Text>
+                        {(home?.pendingBonuses ?? 0) > 0 && (
+                          <Text style={styles.pendingNote}>
+                            +{formatPending(home!.pendingBonuses)} в обработке
+                          </Text>
+                        )}
                       </View>
                     </View>
                   )}
@@ -239,15 +243,12 @@ const green = '#148F2C';
 const cardBase = {
   backgroundColor: '#FFFFFF',
   borderRadius: 24,
-  shadowColor: '#0F2A22',
-  shadowOpacity: 0.05,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 2,
+  borderWidth: 1,
+  borderColor: 'rgba(15,42,34,0.06)',
 };
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F3F3F3' },
+  page: { flex: 1, backgroundColor: '#F2F4F3' },
   safeArea: { flex: 1, zIndex: 1 },
   content: { padding: 16, paddingBottom: 40, gap: 12 },
   pageTitle: { color: '#000000', fontFamily: 'OpenSans_700Bold', fontSize: 30, marginTop: 4 },
@@ -266,7 +267,8 @@ const styles = StyleSheet.create({
   metricsStack: { gap: 10 },
   row: { flexDirection: 'row', gap: 10 },
   metricCard: { ...cardBase, padding: 16, gap: 2, flex: 1 },
-  metricValue: { fontFamily: 'OpenSans_700Bold', color: green, fontSize: 24 },
+  metricValue: { fontFamily: 'OpenSans_700Bold', color: green, fontSize: 24, fontVariant: ['tabular-nums'] },
+  pendingNote: { color: '#A16207', fontFamily: 'OpenSans_600SemiBold', fontSize: 11.5, marginTop: 2 },
   muted: { color: '#506761', fontFamily: 'OpenSans_400Regular', fontSize: 13 },
 
   sectionTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 21, color: '#000000', marginTop: 4, marginBottom: 8 },

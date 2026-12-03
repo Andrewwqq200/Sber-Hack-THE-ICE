@@ -8,6 +8,7 @@ import { ProgressCard } from '@/components/progress-card';
 import { BackButton } from '@/components/ui/BackButton';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { useDemoData } from '@/hooks/use-demo-data';
 
 export default function StreakScreen() {
@@ -49,10 +50,12 @@ export default function StreakScreen() {
                 </FadeInItem>
               ))}
             </>
-          ) : (
-            <Text style={styles.muted} accessibilityRole={error ? 'alert' : 'text'}>
-              {error || 'Загружаем серию…'}
+          ) : error ? (
+            <Text style={styles.muted} accessibilityRole="alert">
+              {error}
             </Text>
+          ) : (
+            <ListSkeleton count={4} />
           )}
           {!!error && <ButtonLink title="Повторить" onPress={reload} />}
         </ScrollView>
@@ -62,7 +65,7 @@ export default function StreakScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F3F3F3' },
+  page: { flex: 1, backgroundColor: '#F2F4F3' },
   safeArea: { flex: 1, zIndex: 1 },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
   title: { color: '#000000', fontFamily: 'OpenSans_700Bold', fontSize: 30, marginTop: 4 },

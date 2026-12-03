@@ -175,7 +175,7 @@ async def simulate_payment(user_id: UUID, body: AdminSimulatePayment, admin=Depe
                 user_id,
                 kind="nudge_card",
                 title="Здесь можно улыбкой",
-                body=f"Картой {body.amountRub} ₽. В следующий раз — улыбкой: быстрее и с шансом на приз.",
+                body=f"Картой {body.amountRub} ₽. Улыбкой быстрее: копит серию и шанс на приз.",
             )
         else:
             note_body = (
@@ -328,7 +328,7 @@ async def run_lucky_draw(body: AdminDrawRequest | None = None, admin=Depends(req
         if not candidates:
             raise HTTPException(
                 409,
-                "Нет подходящих оплат улыбкой от 150 ₽ для розыгрыша — сначала проведите оплату",
+                "Нет подходящих оплат улыбкой от 150 ₽ для розыгрыша. Сначала проведите оплату.",
             )
         winner_pay = random.choice(candidates)
         uid = str(winner_pay["account_id"])

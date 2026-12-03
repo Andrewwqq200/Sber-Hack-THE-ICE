@@ -20,7 +20,7 @@ export default function LoginScreen() {
     if (busy) return;
     setError('');
     if (!demo && (!/^[a-zA-Z0-9_]{3,32}$/.test(login.trim()) || password.length < 8 || (signup && name.trim().length < 2))) {
-      setError('Логин — от 3 латинских букв или цифр, пароль — от 8 символов.');
+      setError('Логин от 3 латинских букв или цифр, пароль от 8 символов.');
       return;
     }
     setBusy(true);
@@ -45,10 +45,8 @@ export default function LoginScreen() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <FadeInItem delay={0}>
             <View style={styles.brandRow}>
-              <View style={styles.logoBox}>
-                <SmileBrandIcon size={28} />
-              </View>
-              <View>
+              <SmileBrandIcon size={58} />
+              <View style={{ flex: 1 }}>
                 <Text style={styles.title}>СберУлыбка</Text>
                 <Text style={styles.sub}>Серии оплат, купоны партнёров и лига</Text>
               </View>
@@ -130,35 +128,19 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F3F3F3' },
+  screen: { flex: 1, backgroundColor: '#F2F4F3' },
   safeArea: { flex: 1, zIndex: 1 },
   content: { padding: 16, gap: 14, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
-  logoBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0F2A22',
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 14 },
   title: { fontFamily: 'OpenSans_700Bold', fontSize: 30, color: '#000000' },
   heading: { fontFamily: 'OpenSans_700Bold', fontSize: 20, color: '#102B25', marginBottom: 4 },
   sub: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#25473E' },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(15,42,34,0.06)',
     padding: 18,
-    shadowColor: '#0F2A22',
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
   },
   label: { fontFamily: 'OpenSans_600SemiBold', marginTop: 10, marginBottom: 4, color: '#102B25', fontSize: 13 },
   input: {

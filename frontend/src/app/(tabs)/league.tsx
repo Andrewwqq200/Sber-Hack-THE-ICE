@@ -13,6 +13,7 @@ import { SpasiboBadge } from '@/components/spasibo-badge';
 import { ThemedView } from '@/components/themed-view';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { TopBar } from '@/components/ui/TopBar';
 import { getLeagueReward, LEAGUE_REWARD_DESCRIPTION } from '@/constants/league-rewards';
 import { useDemoData } from '@/hooks/use-demo-data';
@@ -133,7 +134,7 @@ export default function LeagueScreen() {
               <ButtonLink title="Повторить" onPress={reload} />
             </>
           )}
-          {!ranking && !error && <Text style={styles.muted}>Загружаем рейтинг…</Text>}
+          {!ranking && !error && <ListSkeleton count={4} />}
 
           {ranking && (
             <>
@@ -236,18 +237,15 @@ const fontBold = 'OpenSans_700Bold';
 const fontRegular = 'OpenSans_400Regular';
 const greenAccent = '#148F2C';
 
-const cardShadow = {
+const cardFlat = {
   backgroundColor: '#FFFFFF',
   borderRadius: 24,
-  shadowColor: '#0F2A22',
-  shadowOpacity: 0.05,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 2,
+  borderWidth: 1,
+  borderColor: 'rgba(15,42,34,0.06)',
 };
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F3F3F3' },
+  page: { flex: 1, backgroundColor: '#F2F4F3' },
   safeArea: { flex: 1, zIndex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 100 },
   title: { fontFamily: fontBold, fontSize: 30, color: '#000000', marginBottom: 12 },
@@ -261,7 +259,7 @@ const styles = StyleSheet.create({
   section: { fontFamily: fontBold, fontSize: 21, color: '#000000', marginTop: 16, marginBottom: 12 },
   muted: { fontFamily: fontRegular, fontSize: 13, color: '#506761' },
 
-  card: { ...cardShadow, padding: 18 },
+  card: { ...cardFlat, padding: 18 },
   ratingLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
   ratingLabelIcon: { width: 16, height: 16 },
   ratingLabel: { fontFamily: fontBold, fontSize: 13, color: '#102B25' },
@@ -301,7 +299,7 @@ const styles = StyleSheet.create({
   podiumName: { fontFamily: fontBold, fontSize: 13, color: '#102B25', textAlign: 'center', width: '100%' },
   podiumPoints: { fontFamily: fontRegular, fontSize: 12, color: '#38534A' },
 
-  list: { ...cardShadow, overflow: 'hidden' },
+  list: { ...cardFlat, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
   divider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   myRow: { backgroundColor: '#E6F4EA' },

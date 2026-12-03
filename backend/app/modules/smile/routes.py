@@ -51,7 +51,7 @@ async def claim(trial_id: str, account=Depends(get_account)):
             account_id,
             kind="coupon",
             title=f"Купон {trial.couponShop} {trial.couponDiscount}",
-            body=f"Код {trial.couponCode} — в разделе «Бонусы».",
+            body=f"Код {trial.couponCode} уже в разделе «Бонусы».",
         )
         # За все испытания недели открывается купон Okko и начисляются очки лиги.
         if all(item.claimed for item in result.trials if item.id != trial.id):

@@ -37,9 +37,7 @@ export function TopBar({ balance, pendingBonuses }: TopBarProps) {
         style={({ pressed }) => [styles.brandBtn, pressed && styles.pressed]}
         onPress={() => router.push('/')}
       >
-        <View style={styles.logoCircle}>
-          <SmileBrandIcon size={22} />
-        </View>
+        <SmileBrandIcon size={38} />
         <Text style={styles.brandTitle} numberOfLines={1}>СберУлыбка</Text>
       </Pressable>
 
@@ -113,19 +111,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     flexShrink: 1,
-  },
-  logoCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0F2A22',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
   },
   brandTitle: {
     fontFamily: 'OpenSans_700Bold',

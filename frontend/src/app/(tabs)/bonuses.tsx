@@ -12,6 +12,7 @@ import { FadeInItem } from '@/components/Motion';
 import { ThemedView } from '@/components/themed-view';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { TopBar } from '@/components/ui/TopBar';
 import { useDemoData } from '@/hooks/use-demo-data';
 import { useSession } from '@/services/session';
@@ -200,7 +201,7 @@ export default function BonusesScreen() {
               </>
             )}
             {!history ? (
-              !error && <Text style={styles.muted}>Загружаем бонусы…</Text>
+              !error && <ListSkeleton count={3} />
             ) : !history.length ? (
               <View style={styles.emptyCard}>
                 <Text style={styles.muted}>Начислений пока нет</Text>
@@ -304,25 +305,22 @@ export default function BonusesScreen() {
 const fontBold = 'OpenSans_700Bold';
 const fontRegular = 'OpenSans_400Regular';
 
-const cardShadow = {
+const cardFlat = {
   backgroundColor: '#FFFFFF',
   borderRadius: 24,
-  shadowColor: '#0F2A22',
-  shadowOpacity: 0.05,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 2,
+  borderWidth: 1,
+  borderColor: 'rgba(15,42,34,0.06)',
 };
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F3F3F3' },
+  page: { flex: 1, backgroundColor: '#F2F4F3' },
   safeArea: { flex: 1, zIndex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 100 },
   title: { fontFamily: fontBold, fontSize: 30, color: '#000000', marginBottom: 12 },
   section: { fontFamily: fontBold, fontSize: 21, color: '#000000', marginTop: 18, marginBottom: 12 },
   muted: { fontFamily: fontRegular, fontSize: 13, color: '#506761' },
 
-  pendingCard: { ...cardShadow, padding: 18 },
+  pendingCard: { ...cardFlat, padding: 18 },
   pendingTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   pendingLabel: { fontFamily: fontBold, fontSize: 17, color: '#102B25' },
   pendingValue: { fontFamily: fontBold, fontSize: 34, color: '#000000', marginTop: 4 },
@@ -331,11 +329,11 @@ const styles = StyleSheet.create({
   pendingDesc: { fontFamily: fontRegular, fontSize: 13, color: '#506761', marginTop: 10, lineHeight: 19 },
   moreLink: { fontFamily: fontBold, fontSize: 14, color: '#148F2C', marginTop: 8 },
 
-  emptyCard: { ...cardShadow, padding: 16 },
+  emptyCard: { ...cardFlat, padding: 16 },
 
   promoList: { gap: 12 },
   promo: {
-    ...cardShadow,
+    ...cardFlat,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -367,7 +365,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
 
-  history: { ...cardShadow, paddingHorizontal: 16 },
+  history: { ...cardFlat, paddingHorizontal: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   divider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   iconBox: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },

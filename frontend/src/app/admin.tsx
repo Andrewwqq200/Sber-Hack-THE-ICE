@@ -46,6 +46,7 @@ import { showInAppToast } from '@/components/Motion';
 import { BackButton } from '@/components/ui/BackButton';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/services/session';
 
 type AdminTab = 'analytics' | 'draw' | 'users' | 'cashpoints' | 'config';
@@ -153,7 +154,7 @@ export default function AdminScreen() {
   // Notify form
   const [notifyUserId, setNotifyUserId] = useState<string>('');
   const [notifyTitle, setNotifyTitle] = useState('Персональное предложение СберУлыбки');
-  const [notifyBody, setNotifyBody] = useState('Оплатите сегодня улыбкой от 150 ₽ — удержите серию и повысьте шанс в Счастливом чеке!');
+  const [notifyBody, setNotifyBody] = useState('Оплатите сегодня улыбкой от 150 ₽, чтобы удержать серию и повысить шанс в Счастливом чеке!');
 
   // Create cashpoint form
   const [cpTitle, setCpTitle] = useState('');
@@ -303,9 +304,7 @@ export default function AdminScreen() {
           )}
 
           {loading ? (
-            <View style={styles.card}>
-              <Text style={styles.muted}>Загружаем аналитику и данные админ-панели…</Text>
-            </View>
+            <ListSkeleton count={4} />
           ) : error ? (
             <View style={styles.card}>
               <Text style={styles.errorText}>{error}</Text>
@@ -349,7 +348,7 @@ export default function AdminScreen() {
 
                   <View style={styles.card}>
                     <Text style={styles.sectionTitle}>Динамика оплат за 7 дней</Text>
-                    <Text style={styles.muted}>Зелёный — оплата улыбкой · серый — картой</Text>
+                    <Text style={styles.muted}>Зелёный: оплата улыбкой · серый: картой</Text>
                     <View style={{ marginTop: 8 }}>
                       <BarChart7Days data={analytics.dailySeries} />
                     </View>
@@ -431,7 +430,7 @@ export default function AdminScreen() {
                       onPress={() =>
                         void runAdminAction(async () => {
                           const res = await adminRunLuckyDraw(drawTargetId || undefined);
-                          return `Победитель: ${res.winnerName} (${res.shop}) — +${res.prizeBonuses} Спасибо заморожено на 14 дн.`;
+                          return `Победитель: ${res.winnerName} (${res.shop}), +${res.prizeBonuses} Спасибо заморожено на 14 дн.`;
                         }, 'Розыгрыш проведён')
                       }
                     />
@@ -640,7 +639,7 @@ export default function AdminScreen() {
                         {
                           label: 'Мягкое: можно улыбкой',
                           title: 'На этой кассе можно улыбкой',
-                          body: 'Оплатите следующую покупку улыбкой — без карты и телефона, с бонусами Спасибо!',
+                          body: 'Оплатите следующую покупку улыбкой: без карты и телефона, с бонусами Спасибо!',
                         },
                         {
                           label: 'Напоминание о серии',
@@ -650,7 +649,7 @@ export default function AdminScreen() {
                         {
                           label: 'Купон за испытание',
                           title: 'До награды остался шаг',
-                          body: 'Загляните в испытания недели — за выполнение ждут купоны партнёров и +50 очков лиги.',
+                          body: 'Загляните в испытания недели: за выполнение ждут купоны партнёров и +50 очков лиги.',
                         },
                       ].map((preset) => (
                         <TouchableOpacity
@@ -904,18 +903,15 @@ export default function AdminScreen() {
 const dark = '#102B25';
 const green = '#148F2C';
 
-const cardShadow = {
+const cardFlat = {
   backgroundColor: '#FFFFFF',
   borderRadius: 24,
-  shadowColor: '#0F2A22',
-  shadowOpacity: 0.05,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 2,
+  borderWidth: 1,
+  borderColor: 'rgba(15,42,34,0.06)',
 };
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F3F3F3' },
+  page: { flex: 1, backgroundColor: '#F2F4F3' },
   safe: { flex: 1, zIndex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40, gap: 12 },
   title: { fontFamily: 'OpenSans_700Bold', fontSize: 30, color: '#000000' },
@@ -926,16 +922,13 @@ const styles = StyleSheet.create({
   tabChip: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(15,42,34,0.06)',
     paddingHorizontal: 13,
     paddingVertical: 8,
     alignItems: 'center',
-    shadowColor: '#0F2A22',
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
   },
-  tabChipActive: { backgroundColor: '#DCFCE7' },
+  tabChipActive: { backgroundColor: '#DCFCE7', borderColor: 'rgba(20,143,44,0.22)' },
   tabChipText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark },
   tabChipTextActive: { color: green },
 
@@ -943,12 +936,12 @@ const styles = StyleSheet.create({
   bannerText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark },
 
   gridRow: { flexDirection: 'row', gap: 10 },
-  kpiCard: { ...cardShadow, flex: 1, padding: 16 },
+  kpiCard: { ...cardFlat, flex: 1, padding: 16 },
   kpiValue: { fontFamily: 'OpenSans_700Bold', fontSize: 22, color: green },
   kpiLabel: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark, marginTop: 2 },
   kpiHint: { fontFamily: 'OpenSans_400Regular', fontSize: 11, color: '#64748B', marginTop: 2 },
 
-  card: { ...cardShadow, padding: 18 },
+  card: { ...cardFlat, padding: 18 },
   subCard: { backgroundColor: '#F8FAFC', borderRadius: 16, padding: 12, marginTop: 10 },
   sectionTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 18, color: dark, marginBottom: 4 },
 

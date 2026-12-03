@@ -371,7 +371,7 @@ def payment_notification(operation_id, method):
     return Notification(
         id=operation_id,
         title="Здесь можно улыбкой",
-        body="Картой 250 ₽. В следующий раз — улыбкой: быстрее и с шансом на приз.",
+        body="Картой 250 ₽. Улыбкой быстрее: копит серию и шанс на приз.",
     )
 
 

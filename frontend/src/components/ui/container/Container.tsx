@@ -64,11 +64,8 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
     borderRadius: 24,
-    shadowColor: '#0F2A22',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(15,42,34,0.06)',
   },
   cardTop: {
     flexDirection: 'row',

@@ -26,7 +26,7 @@ const questions: InfoItem[] = [
   {
     title: 'Кто видит моё лицо?',
     icon: require('@/assets/icons/svgs/search.svg'),
-    body: 'Кассир и магазин не получают ваше фото — терминал сверяет 3D-биометрию и передаёт только результат оплаты.',
+    body: 'Кассир и магазин не получают ваше фото: терминал сверяет 3D-биометрию и передаёт только результат оплаты.',
   },
   {
     title: 'Что будет при возврате товара?',
@@ -157,24 +157,21 @@ export default function TrustScreen() {
 const fontBold = 'OpenSans_700Bold';
 const fontRegular = 'OpenSans_400Regular';
 
-const cardShadow = {
+const cardFlat = {
   backgroundColor: '#FFFFFF',
   borderRadius: 24,
-  shadowColor: '#0F2A22',
-  shadowOpacity: 0.05,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 2,
+  borderWidth: 1,
+  borderColor: 'rgba(15,42,34,0.06)',
 };
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F3F3F3' },
+  page: { flex: 1, backgroundColor: '#F2F4F3' },
   safeArea: { flex: 1, zIndex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 100 },
   title: { fontFamily: fontBold, fontSize: 30, color: '#000000', marginBottom: 12 },
   section: { fontFamily: fontBold, fontSize: 21, color: '#000000', marginTop: 18, marginBottom: 12 },
   muted: { fontFamily: fontRegular, fontSize: 13, color: '#506761' },
-  card: { ...cardShadow, padding: 18 },
+  card: { ...cardFlat, padding: 18 },
   cardTitle: { fontFamily: fontBold, fontSize: 20, color: '#000000', marginTop: 8 },
   cardDesc: { fontFamily: fontRegular, fontSize: 14, color: '#506761', marginTop: 4, lineHeight: 20 },
   badge: {
@@ -190,7 +187,7 @@ const styles = StyleSheet.create({
   badgeIcon: { width: 14, height: 14 },
   badgeText: { fontFamily: fontBold, fontSize: 12, color: '#102B25' },
 
-  listCard: { ...cardShadow, overflow: 'hidden' },
+  listCard: { ...cardFlat, overflow: 'hidden' },
   controlRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   divider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   iconBox: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },

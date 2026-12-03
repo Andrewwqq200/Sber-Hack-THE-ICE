@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname } from 'expo-router';
 import Animated, {
@@ -7,7 +7,7 @@ import Animated, {
   FadeOutUp,
   ReduceMotion,
 } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 
 export interface ToastPayload {
@@ -37,17 +37,28 @@ export function triggerHaptic(kind: 'light' | 'success' = 'light') {
   }
 }
 
-export function SmileBrandIcon({ size = 28 }: { size?: number }) {
+export function SmileBrandIcon({ size = 38 }: { size?: number }) {
+  const rawId = useId();
+  const gradId = `smileBrandGrad_${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
   return (
-    <Svg width={size} height={size} viewBox="0 0 28 28" fill="none">
+    <Svg width={size} height={size} viewBox="0 0 127 127" fill="none">
+      <Defs>
+        <LinearGradient id={gradId} x1="20" y1="62.1182" x2="108.024" y2="65.2632" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor="#17B342" />
+          <Stop offset="0.52" stopColor="#148F2C" />
+          <Stop offset="1" stopColor="#055E62" />
+        </LinearGradient>
+      </Defs>
+      <Circle cx="63.5" cy="63.5" r="63.5" fill="#FFFFFF" />
       <Path
-        d="M6.5 15.2C8.3 19.2 11.1 21.2 14 21.2C16.9 21.2 19.7 19.2 21.5 15.2"
-        stroke="#148F2C"
-        strokeWidth="2.6"
-        strokeLinecap="round"
+        d="M41 51V47C41 44.2386 43.2386 42 46 42C48.7614 42 51 44.2386 51 47V51C51 53.7614 48.7614 56 46 56C43.2386 56 41 53.7614 41 51ZM76 51V47C76 44.2386 78.2386 42 81 42C83.7614 42 86 44.2386 86 47V51C86 53.7614 83.7614 56 81 56C78.2386 56 76 53.7614 76 51Z"
+        fill={`url(#${gradId})`}
       />
-      <Circle cx="10" cy="10.2" r="1.7" fill="#148F2C" />
-      <Circle cx="18" cy="10.2" r="1.7" fill="#148F2C" />
+      <Path
+        d="M96.0476 61.3125C96.4273 58.5773 98.9521 56.6682 101.687 57.0479C104.422 57.4276 106.332 59.9523 105.952 62.6875C104.372 74.0703 99.6797 83.2825 92.1365 89.6201C84.6157 95.9389 74.7388 99 63.4998 99C52.2607 99 42.3838 95.9389 34.8631 89.6201C27.3198 83.2825 22.6278 74.0703 21.0476 62.6875C20.6679 59.9523 22.5771 57.4276 25.3123 57.0479C28.0475 56.6682 30.5722 58.5773 30.9519 61.3125C32.2564 70.709 35.9783 77.4964 41.2957 81.9639C46.6354 86.4502 54.0658 89 63.4998 89C72.9337 89 80.3641 86.4502 85.7039 81.9639C91.0212 77.4964 94.7432 70.709 96.0476 61.3125Z"
+        fill={`url(#${gradId})`}
+      />
     </Svg>
   );
 }
@@ -61,10 +72,18 @@ export function FadeInItem({ children, delay = 0 }: { children: React.ReactNode;
 }
 
 interface NoticeTheme {
+  isDark?: boolean;
   bg: string;
+  borderColor: string;
   accent: string;
   iconBg: string;
   chipBg: string;
+  chipText: string;
+  titleColor: string;
+  bodyColor: string;
+  timeColor: string;
+  closeBg: string;
+  closeColor: string;
   label: string;
 }
 
@@ -72,42 +91,78 @@ export function getNoticeTheme(kind?: string): NoticeTheme {
   switch (kind) {
     case 'lucky_win':
       return {
-        bg: '#FFFBEB',
+        isDark: true,
+        bg: '#0E2920',
+        borderColor: 'rgba(34,197,94,0.28)',
         accent: '#F59E0B',
-        iconBg: '#FEF3C7',
-        chipBg: '#FEF3C7',
+        iconBg: 'rgba(245,158,11,0.16)',
+        chipBg: 'rgba(245,158,11,0.18)',
+        chipText: '#FBBF24',
+        titleColor: '#FFFFFF',
+        bodyColor: '#D1FAE5',
+        timeColor: '#A7D7C2',
+        closeBg: 'rgba(255,255,255,0.12)',
+        closeColor: '#D1FAE5',
         label: 'Выигрыш',
       };
     case 'nudge_card':
       return {
-        bg: '#F0FDF4',
+        bg: '#FFFFFF',
+        borderColor: 'rgba(15,42,34,0.08)',
         accent: '#148F2C',
-        iconBg: '#DCFCE7',
-        chipBg: '#DCFCE7',
+        iconBg: '#E6F4EA',
+        chipBg: '#E6F4EA',
+        chipText: '#148F2C',
+        titleColor: '#102B25',
+        bodyColor: '#38534A',
+        timeColor: '#64748B',
+        closeBg: '#F1F5F9',
+        closeColor: '#64748B',
         label: 'Совет',
       };
     case 'refund_hold':
       return {
-        bg: '#EFF6FF',
-        accent: '#3B82F6',
+        bg: '#FFFFFF',
+        borderColor: 'rgba(15,42,34,0.08)',
+        accent: '#2563EB',
         iconBg: '#DBEAFE',
         chipBg: '#DBEAFE',
+        chipText: '#1D4ED8',
+        titleColor: '#102B25',
+        bodyColor: '#38534A',
+        timeColor: '#64748B',
+        closeBg: '#F1F5F9',
+        closeColor: '#64748B',
         label: 'Возврат',
       };
     case 'coupon':
       return {
-        bg: '#ECFDF5',
+        bg: '#FFFFFF',
+        borderColor: 'rgba(15,42,34,0.08)',
         accent: '#059669',
         iconBg: '#D1FAE5',
         chipBg: '#D1FAE5',
+        chipText: '#047857',
+        titleColor: '#102B25',
+        bodyColor: '#38534A',
+        timeColor: '#64748B',
+        closeBg: '#F1F5F9',
+        closeColor: '#64748B',
         label: 'Купон',
       };
     default:
       return {
-        bg: '#F0FDF4',
+        bg: '#FFFFFF',
+        borderColor: 'rgba(15,42,34,0.08)',
         accent: '#148F2C',
-        iconBg: '#DCFCE7',
-        chipBg: '#DCFCE7',
+        iconBg: '#E6F4EA',
+        chipBg: '#E6F4EA',
+        chipText: '#148F2C',
+        titleColor: '#102B25',
+        bodyColor: '#38534A',
+        timeColor: '#64748B',
+        closeBg: '#F1F5F9',
+        closeColor: '#64748B',
         label: 'Оплата',
       };
   }
@@ -176,30 +231,35 @@ export function NotificationBanner({
   const theme = getNoticeTheme(kind);
 
   return (
-    <View style={[styles.toastCard, { backgroundColor: theme.bg }]} accessibilityLiveRegion="polite">
-      <View style={[styles.leftStripe, { backgroundColor: theme.accent }]} />
+    <View
+      style={[
+        styles.toastCard,
+        { backgroundColor: theme.bg, borderColor: theme.borderColor },
+      ]}
+      accessibilityLiveRegion="polite"
+    >
       <View style={[styles.toastBadge, { backgroundColor: theme.iconBg }]}>
         <NoticeIcon kind={kind} color={theme.accent} size={18} />
       </View>
       <View style={styles.toastBodyWrap}>
         <View style={styles.toastHead}>
           <View style={[styles.kindChip, { backgroundColor: theme.chipBg }]}>
-            <Text style={[styles.kindChipText, { color: theme.accent }]}>{theme.label}</Text>
+            <Text style={[styles.kindChipText, { color: theme.chipText }]}>{theme.label}</Text>
           </View>
-          {!!timeLabel && <Text style={styles.toastTime}>{timeLabel}</Text>}
+          {!!timeLabel && <Text style={[styles.toastTime, { color: theme.timeColor }]}>{timeLabel}</Text>}
         </View>
-        <Text style={styles.toastTitle} numberOfLines={1}>{title}</Text>
-        <Text style={styles.toastBody} numberOfLines={3}>{body}</Text>
+        <Text style={[styles.toastTitle, { color: theme.titleColor }]} numberOfLines={1}>{title}</Text>
+        <Text style={[styles.toastBody, { color: theme.bodyColor }]} numberOfLines={3}>{body}</Text>
       </View>
       <Pressable
         onPress={onDismiss}
         hitSlop={10}
         accessibilityRole="button"
         accessibilityLabel="Закрыть уведомление"
-        style={styles.closeBtn}
+        style={[styles.closeBtn, { backgroundColor: theme.closeBg }]}
       >
         <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-          <Path d="M6 6L18 18M18 6L6 18" stroke="#64748B" strokeWidth={2.4} strokeLinecap="round" />
+          <Path d="M6 6L18 18M18 6L6 18" stroke={theme.closeColor} strokeWidth={2.4} strokeLinecap="round" />
         </Svg>
       </Pressable>
     </View>
@@ -276,28 +336,22 @@ const styles = StyleSheet.create({
   toastCardWrap: {
     width: '100%',
     maxWidth: 460,
+    borderRadius: 20,
+    shadowColor: '#0F2A22',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 8,
   },
   toastCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
     borderRadius: 20,
+    borderWidth: 1,
     paddingVertical: 12,
-    paddingRight: 12,
-    paddingLeft: 14,
+    paddingHorizontal: 14,
     overflow: 'hidden',
-    shadowColor: '#0F2A22',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
-    shadowRadius: 14,
-    elevation: 8,
-  },
-  leftStripe: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 4,
   },
   toastBadge: {
     width: 34,
@@ -311,14 +365,13 @@ const styles = StyleSheet.create({
   toastHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
   kindChip: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
   kindChipText: { fontFamily: 'OpenSans_700Bold', fontSize: 11 },
-  toastTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 14, color: '#102B25' },
-  toastTime: { fontFamily: 'OpenSans_400Regular', fontSize: 11, color: '#64748B' },
-  toastBody: { fontFamily: 'OpenSans_400Regular', fontSize: 12.5, lineHeight: 17, color: '#38534A', marginTop: 2 },
+  toastTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 14 },
+  toastTime: { fontFamily: 'OpenSans_400Regular', fontSize: 11 },
+  toastBody: { fontFamily: 'OpenSans_400Regular', fontSize: 12.5, lineHeight: 17, marginTop: 2 },
   closeBtn: {
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: 'rgba(255,255,255,0.7)',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -19,7 +19,7 @@ export function GradientCard() {
         style={StyleSheet.absoluteFill}
       />
       <LinearGradient
-        colors={['rgba(243,243,243,0)', 'rgba(243,243,243,0.18)', 'rgba(243,243,243,0.78)', '#F3F3F3']}
+        colors={['rgba(242,244,243,0)', 'rgba(242,244,243,0.18)', 'rgba(242,244,243,0.78)', '#F2F4F3']}
         locations={[0, 0.54, 0.84, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}

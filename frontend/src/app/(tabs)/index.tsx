@@ -1,15 +1,17 @@
 import React, { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 
 import { ThemedView } from '@/components/themed-view';
 import { DetailSheet } from '@/components/demo-ui';
-import { FadeInItem, NotificationBanner } from '@/components/Motion';
+import { FadeInItem, NotificationBanner, triggerHaptic } from '@/components/Motion';
 import { useSession } from '@/services/session';
 import {
+  dayCount,
   formatPending,
   loadHome,
   markNotificationRead,
@@ -21,6 +23,7 @@ import {
 import { ButtonLink } from '@/components/ui/button/Button';
 import { CategoryIcon, inferCategory } from '@/components/ui/CategoryIcon';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
+import { HomeSkeleton } from '@/components/ui/Skeleton';
 import { TopBar } from '@/components/ui/TopBar';
 
 type PaymentStatusKind = 'refunded' | 'pending' | 'counted' | 'streak' | 'card';
@@ -32,6 +35,44 @@ const STATUS_STYLE: Record<PaymentStatusKind, { bg: string; border?: string; tex
   streak: { bg: '#E0F2FE', text: '#0369A1', label: 'Серия' },
   card: { bg: '#F1F5F9', text: '#64748B', label: 'Картой' },
 };
+
+const GAUGE_ARC_LEN = Math.PI * 44; // r = 44
+
+function ChanceGauge({ multiplier, chanceText }: { multiplier: number; chanceText: string }) {
+  const activeLen = Math.max(0, Math.min(1, multiplier / 5)) * GAUGE_ARC_LEN;
+
+  return (
+    <View style={styles.gaugeWrap}>
+      <Svg width={116} height={74} viewBox="0 0 116 74" fill="none">
+        <Defs>
+          <SvgLinearGradient id="chanceGaugeGrad" x1="14" y1="58" x2="102" y2="20" gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#148F2C" />
+            <Stop offset="1" stopColor="#8CF436" />
+          </SvgLinearGradient>
+        </Defs>
+        <Path
+          d="M 14 58 A 44 44 0 0 1 102 58"
+          stroke="#E6ECE8"
+          strokeWidth={10}
+          strokeLinecap="round"
+        />
+        <Path
+          d="M 14 58 A 44 44 0 0 1 102 58"
+          stroke="url(#chanceGaugeGrad)"
+          strokeWidth={10}
+          strokeLinecap="round"
+          strokeDasharray={`${activeLen} ${GAUGE_ARC_LEN}`}
+        />
+      </Svg>
+      <View style={styles.gaugeValueOverlay} pointerEvents="none">
+        <Text style={styles.gaugeMult}>×{multiplier}</Text>
+      </View>
+      <View style={styles.gaugePercentPill}>
+        <Text style={styles.gaugePercentText}>{chanceText}%</Text>
+      </View>
+    </View>
+  );
+}
 
 export default function HomeScreen() {
   const { syncFromDashboard } = useSession();
@@ -81,9 +122,19 @@ export default function HomeScreen() {
     return (
       <ThemedView style={styles.container}>
         <GradientCard />
-        <SafeAreaView style={styles.loadingWrap}>
-          <Text style={styles.loadingText}>{error || 'Загружаем историю оплат…'}</Text>
-          {!!error && <ButtonLink title="Повторить" onPress={() => void refresh()} />}
+        <SafeAreaView style={styles.safeArea}>
+          {error ? (
+            <View style={styles.errorWrap}>
+              <View style={styles.errorCard}>
+                <Text style={styles.loadingText} accessibilityRole="alert">{error}</Text>
+                <ButtonLink title="Повторить" onPress={() => void refresh()} />
+              </View>
+            </View>
+          ) : (
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+              <HomeSkeleton />
+            </ScrollView>
+          )}
         </SafeAreaView>
       </ThemedView>
     );
@@ -128,9 +179,15 @@ export default function HomeScreen() {
   const goalDays = nextMilestone ? nextMilestone.days : 100;
   const remainingDays = nextMilestone ? Math.max(1, nextMilestone.days - streak) : 0;
   const filledWeekDays = Math.min(7, Math.max(0, streak));
+  const connectedSegments = filledWeekDays <= 1 ? 0 : Math.min(6, filledWeekDays - 1);
+  const progressLinePct = (connectedSegments / 6) * 100;
 
   const trials = home.trials ?? [];
   const trialsDone = trials.filter((t) => t.done).length;
+  const previewTrial = trials.find((t) => !t.claimed) ?? trials[0];
+  const trialPreviewText = previewTrial?.couponShop && previewTrial?.couponDiscount
+    ? `${previewTrial.couponShop} ${previewTrial.couponDiscount}`
+    : `${trialsDone} из ${trials.length}`;
   const achievements = home.achievements ?? [];
   const achEarned = achievements.filter((a) => a.earned).length;
 
@@ -170,100 +227,156 @@ export default function HomeScreen() {
           <View style={styles.weekHeader}>
             <Text style={styles.pageTitle}>Моя неделя</Text>
             <Text style={styles.weekDates}>
-              {startDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} —{' '}
+              {startDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} –{' '}
               {endDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
             </Text>
           </View>
 
-          {/* Карточка «Серия оплат» */}
+          {/* Блок 1: Тёмный дофаминовый Hero «Серия оплат» */}
           <FadeInItem delay={0}>
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <View style={styles.streakTitleRow}>
-                  <View style={styles.fireBox}>
-                    <Image source={require('@/assets/icons/svgs/fire.svg')} style={styles.smallIcon} contentFit="contain" />
+            <View style={styles.heroWrap}>
+              <LinearGradient
+                colors={['#0E2920', '#144331']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.heroCard}
+              >
+                <View pointerEvents="none" style={styles.heroGlow} />
+
+                <View style={styles.heroTopRow}>
+                  <View>
+                    <Text style={styles.heroOverline}>Серия оплат</Text>
+                    <Text style={styles.heroStreakNum}>{dayCount(streak)}</Text>
                   </View>
-                  <Text style={styles.cardTitle}>Серия · {streak} дн.</Text>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    style={styles.heroGoalBadge}
+                    onPress={() => router.push('/streak')}
+                  >
+                    <Text style={styles.heroGoalText}>Цель {goalDays} дн. ›</Text>
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity
+
+                {/* Connected Node Timeline */}
+                <View style={styles.timelineWrap}>
+                  <View style={styles.timelineTrackBg} />
+                  <View style={[styles.timelineTrackFill, { width: `${progressLinePct}%` }]} />
+                  <View style={styles.timelineNodesRow}>
+                    {Array.from({ length: 7 }).map((_, idx) => {
+                      const done = idx < filledWeekDays;
+                      const current = idx === filledWeekDays && filledWeekDays < 7;
+                      return (
+                        <View
+                          key={idx}
+                          style={[
+                            styles.nodeCircle,
+                            done ? styles.nodeDone : current ? styles.nodeCurrent : styles.nodeFuture,
+                          ]}
+                        >
+                          {done ? (
+                            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                              <Path
+                                d="M5.5 12.5L10 17L18.5 7.5"
+                                stroke="#FFFFFF"
+                                strokeWidth={2.8}
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </Svg>
+                          ) : (
+                            <Text style={[styles.nodeNum, current && styles.nodeNumCurrent]}>
+                              {idx + 1}
+                            </Text>
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <Text style={styles.heroHint}>
+                  {multiplier >= 5 || !nextMilestone
+                    ? `Максимальный шанс ×5 в Счастливом чеке`
+                    : `Ещё ${dayCount(remainingDays)} до шанса ×${nextMilestone.multiplier}`}
+                </Text>
+
+                <Pressable
                   accessibilityRole="button"
-                  style={styles.goalChip}
-                  onPress={() => router.push('/streak')}
+                  accessibilityLabel="Найти кассу рядом"
+                  style={({ pressed }) => [styles.heroCta, pressed && styles.heroCtaPressed]}
+                  onPress={() => {
+                    triggerHaptic('light');
+                    router.push('/map');
+                  }}
                 >
-                  <Text style={styles.goalChipText}>Цель {goalDays} дн.</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.weekTrack}>
-                {Array.from({ length: 7 }).map((_, idx) => {
-                  const done = idx < filledWeekDays;
-                  return (
-                    <View key={idx} style={[styles.dayDot, done && styles.dayDotDone]}>
-                      {done && (
-                        <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
-                          <Path
-                            d="M5.5 12.5L10 17L18.5 7.5"
-                            stroke="#FFFFFF"
-                            strokeWidth={2.6}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </Svg>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.streakHint}>
-                {multiplier >= 5 || !nextMilestone
-                  ? `Цель: ${goalDays} дн. · максимальный шанс ×5`
-                  : `Цель: ${goalDays} дн. · до шанса ×${nextMilestone.multiplier} осталось ${remainingDays} дн.`}
-              </Text>
-
-              <ButtonLink
-                title="Найти кассу рядом"
-                variant="primary"
-                onPress={() => router.push('/map')}
-              />
+                  <Text style={styles.heroCtaText}>Найти кассу рядом</Text>
+                </Pressable>
+              </LinearGradient>
             </View>
           </FadeInItem>
 
-          {/* Карточка «Шанс выигрыша» */}
-          <FadeInItem delay={60}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={styles.card}
-              onPress={() => router.push('/streak')}
-            >
-              <View style={styles.rowBetween}>
-                <Text style={styles.cardTitle}>Шанс выигрыша</Text>
-                <View style={styles.greenPill}>
-                  <Text style={styles.greenPillText}>×{multiplier} · {chanceText}%</Text>
+          {/* Блок 2: Плашка ясной выгоды «За каждую улыбку от 150 ₽» */}
+          <FadeInItem delay={50}>
+            <View style={styles.benefitCard}>
+              <Text style={styles.benefitOverline}>За каждую оплату улыбкой от 150 ₽</Text>
+              <View style={styles.benefitScaleRow}>
+                <View style={styles.benefitCol}>
+                  <Text style={styles.benefitValue}>+50</Text>
+                  <Text style={styles.benefitLabel}>очков лиги</Text>
+                </View>
+                <View style={styles.benefitDivider} />
+                <View style={styles.benefitCol}>
+                  <Text style={styles.benefitValue}>до 2 000 ₽</Text>
+                  <Text style={styles.benefitLabel}>шанс на чек</Text>
+                </View>
+                <View style={styles.benefitDivider} />
+                <View style={styles.benefitCol}>
+                  <Text style={styles.benefitValue}>Купоны</Text>
+                  <Text style={styles.benefitLabel}>Купер · Еда</Text>
                 </View>
               </View>
-
-              <View style={styles.segmentsRow}>
-                {[1, 2, 3, 4, 5].map((seg) => {
-                  const active = seg <= multiplier;
-                  return (
-                    <View key={seg} style={[styles.segment, active && styles.segmentActive]}>
-                      <Text style={[styles.segmentText, active && styles.segmentTextActive]}>×{seg}</Text>
-                    </View>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.cardHint}>Растёт за серию оплат улыбкой</Text>
-            </TouchableOpacity>
+            </View>
           </FadeInItem>
 
-          {/* Испытания и Достижения */}
-          <FadeInItem delay={110}>
+          {/* Блок 3: Уникальный визуал «Счастливый чек и шанс» (180° SVG-спидометр) */}
+          <FadeInItem delay={95}>
+            <View style={styles.luckyCard}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Шанс выигрыша ×${multiplier}, ${chanceText}%`}
+                onPress={() => router.push('/streak')}
+                activeOpacity={0.8}
+              >
+                <ChanceGauge multiplier={multiplier} chanceText={chanceText} />
+              </TouchableOpacity>
+
+              <View style={styles.luckyInfoCol}>
+                <Text style={styles.luckyTitle}>Счастливый чек</Text>
+                <Text style={styles.luckyDesc}>
+                  Возврат до 2 000 Спасибо за покупку
+                </Text>
+                <Text style={styles.luckyMilestone}>
+                  {multiplier < 5 && nextMilestone
+                    ? `${nextMilestone.days} дн. серии: шанс ×${nextMilestone.multiplier}`
+                    : 'Максимальный шанс ×5'}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={styles.howItWorksBtn}
+                  onPress={() => setDetail({ title: 'Счастливый чек', body: happyBody })}
+                >
+                  <Text style={styles.howItWorksText}>Как это работает ›</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </FadeInItem>
+
+          {/* Блок 4: Компактная строка Испытания | Достижения */}
+          <FadeInItem delay={140}>
             <View style={styles.quickRow}>
               <TouchableOpacity
                 accessibilityRole="button"
-                style={[styles.card, styles.quickCard]}
+                style={styles.quickCard}
                 onPress={() => router.push('/trials')}
               >
                 <View style={styles.quickHead}>
@@ -274,13 +387,13 @@ export default function HomeScreen() {
                   <Text style={styles.chevron}>›</Text>
                 </View>
                 <Text style={styles.quickSub} numberOfLines={1}>
-                  {trialsDone} из {trials.length} · купоны
+                  {trialPreviewText}
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 accessibilityRole="button"
-                style={[styles.card, styles.quickCard]}
+                style={styles.quickCard}
                 onPress={() => router.push('/achievements')}
               >
                 <View style={styles.quickHead}>
@@ -291,34 +404,14 @@ export default function HomeScreen() {
                   <Text style={styles.chevron}>›</Text>
                 </View>
                 <Text style={styles.quickSub} numberOfLines={1}>
-                  {achEarned} из {achievements.length} открыто
+                  {achEarned} из {achievements.length}
                 </Text>
               </TouchableOpacity>
             </View>
           </FadeInItem>
 
-          {/* Счастливый чек */}
-          <FadeInItem delay={160}>
-            <View style={[styles.card, styles.happyCheckCard]}>
-              <View style={styles.happyCheckTextCol}>
-                <Text style={styles.happyCheckTitle}>Счастливый чек</Text>
-                <Text style={styles.happyCheckDesc}>
-                  Верните до 2 000 бонусов Спасибо за покупку
-                </Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={styles.howItWorksBtn}
-                  onPress={() => setDetail({ title: 'Счастливый чек', body: happyBody })}
-                >
-                  <Text style={styles.howItWorksText}>Как это работает →</Text>
-                </TouchableOpacity>
-              </View>
-              <Image source={require('@/assets/icons/svgs/verity.svg')} style={styles.coinIllustration} contentFit="contain" />
-            </View>
-          </FadeInItem>
-
-          {/* Последние оплаты */}
-          <FadeInItem delay={210}>
+          {/* Блок 5: Последние оплаты */}
+          <FadeInItem delay={185}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Последние оплаты</Text>
               <TouchableOpacity
@@ -393,26 +486,24 @@ export default function HomeScreen() {
 }
 
 const fontBold = 'OpenSans_700Bold';
+const fontSemi = 'OpenSans_600SemiBold';
 const fontRegular = 'OpenSans_400Regular';
 const greenAccent = '#148F2C';
 
-const cardShadow = {
+const flatCard = {
   backgroundColor: '#FFFFFF',
   borderRadius: 24,
-  shadowColor: '#0F2A22',
-  shadowOpacity: 0.05,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 2,
+  borderWidth: 1,
+  borderColor: 'rgba(15,42,34,0.06)',
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F3F3F3' },
+  container: { flex: 1, backgroundColor: '#F2F4F3' },
   safeArea: { flex: 1, zIndex: 1 },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 100 },
-  loadingWrap: { flex: 1, padding: 18, justifyContent: 'center', zIndex: 1 },
+  errorWrap: { flex: 1, padding: 16, justifyContent: 'center', zIndex: 1 },
+  errorCard: { ...flatCard, padding: 18 },
   loadingText: { fontFamily: fontRegular, fontSize: 15, color: '#102B25' },
-  smallIcon: { width: 17, height: 17 },
 
   inboxList: { gap: 8, marginBottom: 10 },
 
@@ -420,103 +511,269 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  pageTitle: { fontFamily: fontBold, fontSize: 26, color: '#000000' },
+  pageTitle: { fontFamily: fontBold, fontSize: 26, color: '#102B25' },
   weekDates: { fontFamily: fontRegular, fontSize: 13, color: '#38534A' },
 
-  card: {
-    ...cardShadow,
-    padding: 13,
-    marginBottom: 8,
+  // Блок 1 — Dark Hero
+  heroWrap: {
+    borderRadius: 24,
+    marginBottom: 10,
+    shadowColor: '#0E2920',
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  streakTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  fireBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: '#FEF3C7',
-    alignItems: 'center',
-    justifyContent: 'center',
+  heroCard: {
+    borderRadius: 24,
+    padding: 16,
+    overflow: 'hidden',
   },
-  cardTitle: { fontFamily: fontBold, fontSize: 16.5, color: '#102B25' },
-  goalChip: {
-    backgroundColor: '#E6F4EA',
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+  heroGlow: {
+    position: 'absolute',
+    top: -46,
+    right: -32,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: '#22C55E22',
   },
-  goalChipText: { fontFamily: fontBold, fontSize: 11.5, color: greenAccent },
-
-  weekTrack: {
+  heroTopRow: {
     flexDirection: 'row',
-    gap: 6,
-    marginTop: 9,
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
   },
-  dayDot: {
-    flex: 1,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: '#EDF2EF',
+  heroOverline: {
+    fontFamily: fontSemi,
+    fontSize: 12.5,
+    color: '#A7D7C2',
+  },
+  heroStreakNum: {
+    fontFamily: fontBold,
+    fontSize: 30,
+    lineHeight: 35,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+    marginTop: 2,
+  },
+  heroGoalBadge: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(140,244,54,0.28)',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  heroGoalText: {
+    fontFamily: fontBold,
+    fontSize: 12,
+    color: '#E2FBE8',
+    fontVariant: ['tabular-nums'],
+  },
+
+  timelineWrap: {
+    marginTop: 14,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  timelineTrackBg: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    height: 2,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  timelineTrackFill: {
+    position: 'absolute',
+    left: 14,
+    height: 2,
+    backgroundColor: '#22C55E',
+  },
+  timelineNodesRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  nodeCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayDotDone: {
-    backgroundColor: greenAccent,
+  nodeDone: {
+    backgroundColor: '#22C55E',
   },
-  streakHint: {
+  nodeCurrent: {
+    backgroundColor: '#0E2920',
+    borderWidth: 2.5,
+    borderColor: '#8CF436',
+  },
+  nodeFuture: {
+    backgroundColor: '#224538',
+  },
+  nodeNum: {
+    fontFamily: fontBold,
+    fontSize: 11.5,
+    color: '#A7D7C2',
+    fontVariant: ['tabular-nums'],
+  },
+  nodeNumCurrent: {
+    color: '#8CF436',
+  },
+  heroHint: {
     fontFamily: fontRegular,
     fontSize: 12.5,
-    color: '#506761',
-    marginTop: 7,
+    color: '#A7D7C2',
+    marginTop: 11,
   },
-
-  greenPill: {
-    backgroundColor: '#E6F4EA',
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  greenPillText: { fontFamily: fontBold, fontSize: 11.5, color: greenAccent },
-
-  segmentsRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginTop: 8,
-  },
-  segment: {
-    flex: 1,
-    height: 28,
-    borderRadius: 9,
-    backgroundColor: '#E6ECE8',
+  heroCta: {
+    backgroundColor: '#21A038',
+    borderRadius: 16,
+    minHeight: 46,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 12,
   },
-  segmentActive: {
-    backgroundColor: greenAccent,
+  heroCtaPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.985 }],
   },
-  segmentText: {
+  heroCtaText: {
     fontFamily: fontBold,
-    fontSize: 12.5,
-    color: '#506761',
-  },
-  segmentTextActive: {
+    fontSize: 15,
     color: '#FFFFFF',
   },
-  cardHint: {
-    fontFamily: fontRegular,
-    fontSize: 12,
+
+  // Блок 2 — Плашка ясной выгоды
+  benefitCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(15,42,34,0.06)',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 10,
+  },
+  benefitOverline: {
+    fontFamily: fontSemi,
+    fontSize: 11.5,
     color: '#506761',
-    marginTop: 6,
+    marginBottom: 8,
+  },
+  benefitScaleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  benefitCol: {
+    flex: 1,
+    alignItems: 'flex-start',
+  },
+  benefitDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: 'rgba(15,42,34,0.08)',
+    marginHorizontal: 10,
+  },
+  benefitValue: {
+    fontFamily: fontBold,
+    fontSize: 15,
+    color: '#102B25',
+    fontVariant: ['tabular-nums'],
+  },
+  benefitLabel: {
+    fontFamily: fontRegular,
+    fontSize: 11.5,
+    color: '#506761',
+    marginTop: 1,
   },
 
+  // Блок 3 — Спидометр + Счастливый чек
+  luckyCard: {
+    ...flatCard,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 14,
+    marginBottom: 10,
+  },
+  gaugeWrap: {
+    width: 116,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+  },
+  gaugeValueOverlay: {
+    position: 'absolute',
+    top: 30,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  gaugeMult: {
+    fontFamily: fontBold,
+    fontSize: 21,
+    color: '#102B25',
+    fontVariant: ['tabular-nums'],
+  },
+  gaugePercentPill: {
+    marginTop: -6,
+    backgroundColor: '#E6F4EA',
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  gaugePercentText: {
+    fontFamily: fontBold,
+    fontSize: 11.5,
+    color: greenAccent,
+    fontVariant: ['tabular-nums'],
+  },
+  luckyInfoCol: {
+    flex: 1,
+  },
+  luckyTitle: {
+    fontFamily: fontBold,
+    fontSize: 17,
+    color: '#102B25',
+  },
+  luckyDesc: {
+    fontFamily: fontRegular,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: '#45665B',
+    marginTop: 2,
+  },
+  luckyMilestone: {
+    fontFamily: fontSemi,
+    fontSize: 12,
+    color: '#102B25',
+    marginTop: 6,
+    fontVariant: ['tabular-nums'],
+  },
+  howItWorksBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+  },
+  howItWorksText: {
+    fontFamily: fontBold,
+    fontSize: 13,
+    color: greenAccent,
+  },
+
+  // Блок 4 — Испытания | Достижения
   quickRow: {
     flexDirection: 'row',
     gap: 8,
+    marginBottom: 10,
   },
   quickCard: {
     flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(15,42,34,0.06)',
     padding: 12,
   },
   quickHead: {
@@ -537,20 +794,7 @@ const styles = StyleSheet.create({
   quickSub: { fontFamily: fontRegular, fontSize: 12, color: '#506761', marginTop: 5 },
   chevron: { fontFamily: fontBold, fontSize: 18, color: greenAccent },
 
-  happyCheckCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-  },
-  happyCheckTextCol: { flex: 1, paddingRight: 10 },
-  happyCheckTitle: { fontFamily: fontBold, fontSize: 18, color: '#102B25', marginBottom: 2 },
-  happyCheckDesc: { fontFamily: fontRegular, fontSize: 12, lineHeight: 16, color: '#45665B', marginBottom: 5 },
-  howItWorksBtn: { alignSelf: 'flex-start' },
-  howItWorksText: { fontFamily: fontBold, fontSize: 13, color: '#102B25' },
-  coinIllustration: { width: 68, height: 56 },
-
+  // Блок 5 — Последние оплаты
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -558,11 +802,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 8,
   },
-  sectionTitle: { fontFamily: fontBold, fontSize: 19, color: '#000000' },
+  sectionTitle: { fontFamily: fontBold, fontSize: 19, color: '#102B25' },
   allLink: { fontFamily: fontBold, fontSize: 14, color: greenAccent },
 
   paymentsCard: {
-    ...cardShadow,
+    ...flatCard,
     paddingHorizontal: 14,
     marginBottom: 12,
   },
@@ -583,7 +827,12 @@ const styles = StyleSheet.create({
   paymentTitle: { fontFamily: fontBold, fontSize: 14.5, color: '#102B25' },
   paymentMeta: { fontFamily: fontRegular, fontSize: 12, color: '#64748B', marginTop: 1 },
   paymentRight: { alignItems: 'flex-end', gap: 3 },
-  paymentAmount: { fontFamily: fontBold, fontSize: 14.5, color: '#102B25' },
+  paymentAmount: {
+    fontFamily: fontBold,
+    fontSize: 14.5,
+    color: '#102B25',
+    fontVariant: ['tabular-nums'],
+  },
   paymentAmountRefunded: { color: '#94A3B8', textDecorationLine: 'line-through' },
   statusPill: {
     borderRadius: 8,
