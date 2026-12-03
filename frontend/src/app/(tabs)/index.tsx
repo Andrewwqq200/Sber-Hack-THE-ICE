@@ -274,18 +274,6 @@ export default function HomeScreen() {
                 <Text style={styles.happyCheckDesc}>
                   Верните до 2 000 бонусов{'\n'}Спасибо за одну покупку
                 </Text>
-                {home.pendingBonuses > 0 && (
-                  <View style={styles.frozenPill}>
-                    <Text style={styles.frozenPillText}>
-                      Заморожено на 14 дн.: +{formatPending(home.pendingBonuses)} Спасибо
-                    </Text>
-                  </View>
-                )}
-                {home.lastDraw && (
-                  <Text style={styles.lastDrawText} numberOfLines={1}>
-                    Недавно: {home.lastDraw.winnerName} · +{home.lastDraw.prizeBonuses} Спасибо
-                  </Text>
-                )}
                 <TouchableOpacity
                   style={styles.howItWorksBtn}
                   onPress={() => setDetail({ title: 'Счастливый чек', body: happyBody })}
@@ -301,7 +289,8 @@ export default function HomeScreen() {
           </FadeInItem>
 
           {/* История */}
-          <View style={[styles.rowBetween, { marginBottom: 12, marginTop: 4 }]}>
+          <FadeInItem delay={170}>
+            <View style={[styles.rowBetween, { marginBottom: 12, marginTop: 4 }]}>
             <Text style={[styles.headerTitle, { marginBottom: 0 }]}>История</Text>
             <TouchableOpacity
               accessibilityRole="button"
@@ -346,7 +335,8 @@ export default function HomeScreen() {
                 </View>
               </TouchableOpacity>
             ))}
-          </View>
+            </View>
+          </FadeInItem>
 
           <DetailSheet detail={detail} onClose={() => setDetail(null)} />
         </SafeAreaView>
@@ -440,16 +430,6 @@ const styles = StyleSheet.create({
   },
   happyCheckTextCol: { flex: 1, paddingRight: 12 },
   happyCheckDesc: { fontFamily: fontRegular, fontSize: 13, lineHeight: 18, color: '#4B4428', marginBottom: 8 },
-  frozenPill: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#FEF3C7',
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    marginBottom: 6,
-  },
-  frozenPillText: { fontFamily: fontBold, fontSize: 12, color: '#92400E' },
-  lastDrawText: { fontFamily: fontRegular, fontSize: 12, color: '#506761', marginBottom: 8 },
   howItWorksBtn: { alignSelf: 'flex-start' },
 
   allLink: { fontFamily: fontBold, fontSize: 15, color: greenAccent },

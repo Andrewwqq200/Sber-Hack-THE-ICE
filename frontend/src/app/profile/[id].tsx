@@ -80,24 +80,27 @@ export default function ProfileScreen() {
             </FadeInItem>
 
             {isMe && (
-              <View style={styles.row}>
-                <View style={styles.metricCard}>
-                  <Text style={styles.metricValue}>{person.streak ?? home?.streak ?? 0} дн.</Text>
-                  <Text style={styles.muted}>Текущая серия</Text>
+              <FadeInItem delay={110}>
+                <View style={styles.row}>
+                  <View style={styles.metricCard}>
+                    <Text style={styles.metricValue}>{person.streak ?? home?.streak ?? 0} дн.</Text>
+                    <Text style={styles.muted}>Текущая серия</Text>
+                  </View>
+                  <View style={styles.metricCard}>
+                    <Text style={styles.metricValue}>
+                      {(person.balance ?? home?.balance ?? 0).toLocaleString('ru-RU')}
+                    </Text>
+                    <Text style={styles.muted}>Бонусов Спасибо</Text>
+                  </View>
                 </View>
-                <View style={styles.metricCard}>
-                  <Text style={styles.metricValue}>
-                    {(person.balance ?? home?.balance ?? 0).toLocaleString('ru-RU')}
-                  </Text>
-                  <Text style={styles.muted}>Бонусов Спасибо</Text>
-                </View>
-              </View>
+              </FadeInItem>
             )}
 
             {isMe && (
               <>
-                <Text style={styles.sectionTitle}>Ваши разделы</Text>
-                <View style={styles.sectionsCard}>
+                <FadeInItem delay={160}>
+                  <Text style={styles.sectionTitle}>Ваши разделы</Text>
+                  <View style={styles.sectionsCard}>
                   <TouchableOpacity style={styles.sectionRow} onPress={() => router.push('/trials')}>
                     <View style={styles.sectionIcon}>
                       <Image source={require('@/assets/icons/svgs/target.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
@@ -176,17 +179,20 @@ export default function ProfileScreen() {
                       </TouchableOpacity>
                     </>
                   )}
-                </View>
+                  </View>
+                </FadeInItem>
 
-                <ButtonLink
-                  title="Выйти из аккаунта"
-                  variant="outline"
-                  loading={leaving}
-                  onPress={() => {
-                    setLeaving(true);
-                    void leave();
-                  }}
-                />
+                <FadeInItem delay={210}>
+                  <ButtonLink
+                    title="Выйти из аккаунта"
+                    variant="outline"
+                    loading={leaving}
+                    onPress={() => {
+                      setLeaving(true);
+                      void leave();
+                    }}
+                  />
+                </FadeInItem>
               </>
             )}
           </>
