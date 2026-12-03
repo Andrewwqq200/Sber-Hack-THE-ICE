@@ -143,7 +143,7 @@ export default function HomeScreen() {
                 <ProgressCircle valueText={home.percent + "%"} progress={home.percent / 100} />
                 <View>
                   <Text style={styles.title}>{home.smiles} из {home.total} оплат</Text>
-                  <Text style={styles.textP}>улыбкой за 7 дней</Text>
+                  {/* <Text style={styles.textP}>улыбкой за 7 дней</Text> */}
                   <View style={{display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                     <View style={styles.badge}>
                       <Image
@@ -176,7 +176,7 @@ export default function HomeScreen() {
 
           <Text style={styles.cardTitle}>Демо терминала</Text>
           <ButtonLink title="Демооплата улыбкой · 250 ₽" disabled={busy} onPress={() => refresh('smile')} />
-          <ButtonLink title="Демооплата картой · 250 ₽" variant="outline" disabled={busy} onPress={() => refresh('card')} />
+          <ButtonLink title="Демооплата картой · 250 ₽" disabled={busy} onPress={() => refresh('card')} />
           {notice && <View style={[styles.challengeCard, { marginTop: 12 }]} accessibilityLiveRegion="polite">
             <Text style={styles.cardTitle}>{notice.title}</Text>
             <Text style={styles.challengeSubtitle}>{notice.body}</Text>
@@ -295,6 +295,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     borderRadius: 24,
     backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
   title: { fontFamily: fontBold, fontSize: 18, color: '#000000' },
   textP: { fontFamily: fontRegular, fontSize: 14, lineHeight: 24, color: '#000000' },
@@ -343,6 +345,9 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 16,
     marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+
   },
   happyCheckTextCol: { flex: 1, paddingRight: 12 },
   happyCheckDesc: { fontFamily: fontRegular, fontSize: 13, lineHeight: 18, color: '#4B4428', marginBottom: 10 },

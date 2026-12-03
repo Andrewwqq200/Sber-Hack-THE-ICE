@@ -11,7 +11,7 @@ import { useDemoData } from '@/hooks/use-demo-data';
 // Демонстрационные промокоды: на кассе не применяются
 const promoCodes: { code: string; discount: string; shop: string; terms?: string; icon: number }[] = [
   { code: 'KUPERTHX', discount: '−20%', shop: 'Купер', terms: 'При заказе от 1 000 ₽', icon: require('@/assets/icons/pngs/partners/kuper.png') },
-  { code: 'YNDXTHX', discount: '−15%', shop: 'Яндекс Еда', terms: 'На второй напиток', icon: require('@/assets/icons/pngs/partners/yandexeda.jpg') },
+  { code: 'YNDXTHX', discount: '−15%', shop: 'Яндекс Еда', terms: 'При заказе от 800 ₽', icon: require('@/assets/icons/pngs/partners/yandexeda.jpg') },
   { code: 'OKKOTHX26', discount: 'Подписка на 30 дней', shop: 'Окко', icon: require('@/assets/icons/pngs/partners/okko.png') },
 ];
 
