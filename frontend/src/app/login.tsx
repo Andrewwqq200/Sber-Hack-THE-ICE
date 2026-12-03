@@ -8,7 +8,7 @@ import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import { useSession } from '@/services/session';
 
 export default function LoginScreen() {
-  const { enter } = useSession();
+  const { enter, closeMiniApp } = useSession();
   const [signup, setSignup] = useState(false);
   const [name, setName] = useState('');
   const [login, setLogin] = useState('');
@@ -42,6 +42,13 @@ export default function LoginScreen() {
     <SafeAreaView style={styles.screen}>
       <GradientCard />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <ButtonLink
+          title="‹ СберБанк Онлайн"
+          variant="outline"
+          disabled={busy}
+          onPress={closeMiniApp}
+          style={{ alignSelf: 'flex-start' }}
+        />
         <FadeInItem delay={0}>
           <View style={styles.brandRow}>
             <View style={styles.logoBox}>

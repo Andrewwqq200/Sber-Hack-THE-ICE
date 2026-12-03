@@ -10,11 +10,14 @@ import { useEffect } from 'react';
 SplashScreen.preventAutoHideAsync();
 
 function Routes() {
-  const { account, ready } = useSession();
+  const { account, ready, miniAppOpen } = useSession();
   if (!ready) return null;
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!!account}>
+      <Stack.Protected guard={!miniAppOpen}>
+        <Stack.Screen name="sber" />
+      </Stack.Protected>
+      <Stack.Protected guard={miniAppOpen && !!account}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="profile/[id]" />
         <Stack.Screen name="trials" />
@@ -22,7 +25,7 @@ function Routes() {
         <Stack.Screen name="achievements" />
         <Stack.Screen name="admin" />
       </Stack.Protected>
-      <Stack.Protected guard={!account}>
+      <Stack.Protected guard={miniAppOpen && !account}>
         <Stack.Screen name="login" />
       </Stack.Protected>
     </Stack>

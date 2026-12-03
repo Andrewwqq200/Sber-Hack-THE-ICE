@@ -31,6 +31,9 @@ const DEFAULT_STATS: TopBarStats = {
 type Session = {
   account: Account | null;
   ready: boolean;
+  miniAppOpen: boolean;
+  openMiniApp: () => void;
+  closeMiniApp: () => void;
   stats: TopBarStats;
   syncFromDashboard: (dashboard: Dashboard) => void;
   refreshStats: () => Promise<void>;
@@ -43,6 +46,9 @@ const SessionContext = createContext<Session | null>(null);
 export function SessionProvider({ children }: PropsWithChildren) {
   const [account, setAccount] = useState<Account | null>(null);
   const [ready, setReady] = useState(false);
+  const [miniAppOpen, setMiniAppOpen] = useState(false);
+  const openMiniApp = useCallback(() => setMiniAppOpen(true), []);
+  const closeMiniApp = useCallback(() => setMiniAppOpen(false), []);
   const [stats, setStats] = useState<TopBarStats>(DEFAULT_STATS);
 
   const syncFromDashboard = useCallback((d: Dashboard) => {
@@ -109,7 +115,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   }
 
   return (
-    <SessionContext.Provider value={{ account, ready, stats, syncFromDashboard, refreshStats, enter, leave }}>
+    <SessionContext.Provider value={{ account, ready, miniAppOpen, openMiniApp, closeMiniApp, stats, syncFromDashboard, refreshStats, enter, leave }}>
       {children}
     </SessionContext.Provider>
   );
