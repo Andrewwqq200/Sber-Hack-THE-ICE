@@ -109,27 +109,28 @@ export default function AchievementsScreen() {
                 <Animated.View
                   key={ach.id}
                   entering={FadeInDown.delay(idx * 40).duration(220)}
-                  style={[styles.card, !ach.earned && { opacity: 0.85 }]}
                 >
-                  <View style={styles.cardRow}>
-                    <View style={[styles.iconBox, { backgroundColor: ach.earned ? vis.bg : '#F1F5F9' }]}>
-                      <Image
-                        source={ach.earned ? vis.src : require('@/assets/icons/svgs/lock.svg')}
-                        style={{ width: 24, height: 24 }}
-                        contentFit="contain"
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.cardTitle}>{ach.title}</Text>
-                      <Text style={styles.cardDesc}>{ach.description}</Text>
-                      <View style={styles.progressTrack}>
-                        <View style={[styles.progressFill, { width: `${pct * 100}%` }]} />
+                  <View style={[styles.card, !ach.earned && { opacity: 0.85 }]}>
+                    <View style={styles.cardRow}>
+                      <View style={[styles.iconBox, { backgroundColor: ach.earned ? vis.bg : '#F1F5F9' }]}>
+                        <Image
+                          source={ach.earned ? vis.src : require('@/assets/icons/svgs/lock.svg')}
+                          style={{ width: 24, height: 24 }}
+                          contentFit="contain"
+                        />
                       </View>
-                    </View>
-                    <View style={{ alignItems: 'flex-end', marginLeft: 10 }}>
-                      <Text style={[styles.statusText, ach.earned && { color: green }]}>
-                        {ach.earned ? 'Получено ✓' : `${ach.progress}/${ach.target}`}
-                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.cardTitle}>{ach.title}</Text>
+                        <Text style={styles.cardDesc}>{ach.description}</Text>
+                        <View style={styles.progressTrack}>
+                          <View style={[styles.progressFill, { width: `${pct * 100}%` }]} />
+                        </View>
+                      </View>
+                      <View style={{ alignItems: 'flex-end', marginLeft: 10 }}>
+                        <Text style={[styles.statusText, ach.earned && { color: green }]}>
+                          {ach.earned ? 'Получено ✓' : `${ach.progress}/${ach.target}`}
+                        </Text>
+                      </View>
                     </View>
                   </View>
                 </Animated.View>

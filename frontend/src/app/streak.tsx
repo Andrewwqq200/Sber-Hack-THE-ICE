@@ -91,38 +91,39 @@ export default function StreakScreen() {
                 <Animated.View
                   key={item.days}
                   entering={FadeInDown.delay(idx * 50).duration(220)}
-                  style={[styles.card, !item.done && { opacity: 0.9 }]}
                 >
-                  <View style={styles.cardRow}>
-                    <View style={[styles.iconBox, !item.done && { backgroundColor: '#F1F5F9' }]}>
-                      <Image source={require('@/assets/icons/svgs/fire.svg')} style={{ width: 22, height: 22 }} contentFit="contain" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.rowBetween}>
-                        <Text style={styles.cardTitle}>{dayCount(item.days)} подряд</Text>
-                        <SpasiboPill bonus={item.bonus} />
+                  <View style={[styles.card, !item.done && { opacity: 0.9 }]}>
+                    <View style={styles.cardRow}>
+                      <View style={[styles.iconBox, !item.done && { backgroundColor: '#F1F5F9' }]}>
+                        <Image source={require('@/assets/icons/svgs/fire.svg')} style={{ width: 22, height: 22 }} contentFit="contain" />
                       </View>
-                      <View style={styles.track}>
-                        <View style={[styles.fill, { width: `${pct * 100}%` }]} />
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.cardTitle}>{dayCount(item.days)} подряд</Text>
+                          <SpasiboPill bonus={item.bonus} />
+                        </View>
+                        <View style={styles.track}>
+                          <View style={[styles.fill, { width: `${pct * 100}%` }]} />
+                        </View>
+                        <Text style={styles.status}>{item.progress} из {item.days} дн.</Text>
                       </View>
-                      <Text style={styles.status}>{item.progress} из {item.days} дн.</Text>
                     </View>
-                  </View>
 
-                  {item.claimed ? (
-                    <View style={styles.doneBanner}>
-                      <Text style={styles.doneText}>Награда получена ✓</Text>
-                    </View>
-                  ) : (
-                    item.done && (
-                      <ButtonLink
-                        title="Забрать награду"
-                        loading={claiming === item.days}
-                        disabled={claiming !== null}
-                        onPress={() => void onClaim(item)}
-                      />
-                    )
-                  )}
+                    {item.claimed ? (
+                      <View style={styles.doneBanner}>
+                        <Text style={styles.doneText}>Награда получена ✓</Text>
+                      </View>
+                    ) : (
+                      item.done && (
+                        <ButtonLink
+                          title="Забрать награду"
+                          loading={claiming === item.days}
+                          disabled={claiming !== null}
+                          onPress={() => void onClaim(item)}
+                        />
+                      )
+                    )}
+                  </View>
                 </Animated.View>
               );
             })

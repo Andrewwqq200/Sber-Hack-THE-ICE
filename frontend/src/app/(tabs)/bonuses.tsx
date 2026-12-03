@@ -39,18 +39,18 @@ interface PromoCode {
 
 const PROMO_CODES: PromoCode[] = [
   {
-    code: 'KUPER2026',
-    discount: 'Скидка 20% на заказ',
+    code: 'KUPERTHX',
+    discount: '−20%',
     shop: 'Купер',
-    terms: 'От 1 500 ₽ · для всех',
+    terms: 'При заказе от 1 000 ₽',
     hint: 'Введите промокод при оформлении доставки продуктов в приложении Купер.',
     icon: require('@/assets/icons/pngs/partners/kuper.png'),
   },
   {
-    code: 'YEDA2026',
-    discount: 'Скидка 20% на всё меню',
+    code: 'YNDXTHX',
+    discount: '−15%',
     shop: 'Яндекс Еда',
-    terms: 'Без минимального чека',
+    terms: 'При заказе от 800 ₽',
     hint: 'Примените код в корзине Яндекс Еды и оплатите удобным способом.',
     icon: require('@/assets/icons/pngs/partners/yandexeda.jpg'),
   },
