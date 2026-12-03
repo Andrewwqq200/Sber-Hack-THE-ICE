@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import time
 import types
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -46,7 +47,8 @@ if "pwdlib" not in sys.modules:
 
 from app.main import app  # noqa: E402
 from app.modules.smile import repository, services  # noqa: E402
-from app.modules.smile.schemas import AdminOverview, Dashboard, League, Profile  # noqa: E402
+from app.modules.smile.schemas import AdminOverview, Dashboard, League, Profile, TrustUpdate  # noqa: E402
+from pydantic import ValidationError  # noqa: E402
 from app.modules.smile.services import (  # noqa: E402
     MOSCOW,
     achievements,
@@ -153,8 +155,19 @@ def test_app_routes_and_schemas():
         "/api/demo/admin/payments/{account_id}/{payment_id}/release",
         "/api/demo/admin/payments/{account_id}/{payment_id}/refund",
         "/api/demo/admin/analytics",
+        "/api/demo/admin/simulate-cohort",
+        "/api/demo/admin/rollback-simulation",
     }
     assert expected.issubset(route_paths)
+
+    for valid_limit in (0, 100, 1500, 100000):
+        assert TrustUpdate(noPinLimit=valid_limit).noPinLimit == valid_limit
+    for invalid_limit in (-10, 1, 50, 99, 100001):
+        try:
+            TrustUpdate(noPinLimit=invalid_limit)
+            raise AssertionError(f"Expected ValidationError for {invalid_limit}")
+        except ValidationError:
+            pass
 
     d = Dashboard(
         smiles=5, total=7, percent=71, qualified=4, streak=5, multiplier=2,
@@ -369,6 +382,58 @@ def test_fmt_shop_and_real_sqlite_claims():
             for n in [*lucky_notes, *release_notes]:
                 assert "««" not in n["body"] and "»»" not in n["body"], n["body"]
                 assert "Кофейня «Север»" in n["body"], n["body"]
+
+            # Flexible / disabled payment limit (0 or 100..100000)
+            for valid_lim in (0, 100, 1500, 100000):
+                tr_res = client.patch("/api/demo/trust", headers=headers, json={"noPinLimit": valid_lim})
+                assert tr_res.status_code == 200, tr_res.text
+                assert tr_res.json()["noPinLimit"] == valid_lim
+            for bad_lim in (50, -10, 100001):
+                bad_res = client.patch("/api/demo/trust", headers=headers, json={"noPinLimit": bad_lim})
+                assert bad_res.status_code == 422, bad_res.text
+
+            # 100-user 30-day cohort simulation + rollback
+            pre_analytics = client.get("/api/demo/admin/analytics", headers=headers).json()
+            pre_total = pre_analytics["totalUsers"]
+            assert pre_analytics["simulatedUsersCount"] == 0
+            pre_league_size = client.get("/api/demo/league", headers=headers).json()["size"]
+
+            t0 = time.perf_counter()
+            sim_res = client.post("/api/demo/admin/simulate-cohort", headers=headers)
+            sim_elapsed = time.perf_counter() - t0
+            assert sim_res.status_code == 200, sim_res.text
+            sim_data = sim_res.json()
+            assert sim_data["simulatedUsers"] == 100
+            assert sim_data["paymentsCreated"] >= 800
+            assert sim_data["drawsCreated"] == 8
+            assert sim_data["refundsCreated"] == 4
+            assert sim_elapsed < 2.0, f"Simulation too slow: {sim_elapsed:.3f}s"
+
+            post_analytics = client.get("/api/demo/admin/analytics", headers=headers).json()
+            assert post_analytics["simulatedUsersCount"] == 100
+            assert post_analytics["totalUsers"] == pre_total + 100
+            assert post_analytics["totalUsers"] >= 100
+
+            sim_league_size = client.get("/api/demo/league", headers=headers).json()["size"]
+            assert sim_league_size == pre_league_size, (sim_league_size, pre_league_size)
+
+            # Idempotent re-run
+            sim_res2 = client.post("/api/demo/admin/simulate-cohort", headers=headers)
+            assert sim_res2.status_code == 200, sim_res2.text
+            assert client.get("/api/demo/admin/analytics", headers=headers).json()["totalUsers"] == pre_total + 100
+
+            # Rollback simulation
+            rb_res = client.post("/api/demo/admin/rollback-simulation", headers=headers)
+            assert rb_res.status_code == 200, rb_res.text
+            assert rb_res.json()["removedUsers"] == 100
+
+            restored_analytics = client.get("/api/demo/admin/analytics", headers=headers).json()
+            assert restored_analytics["simulatedUsersCount"] == 0
+            assert restored_analytics["totalUsers"] == pre_total
+
+            user_logins = {u["login"] for u in client.get("/api/demo/admin/users", headers=headers).json()}
+            assert {"marina", "artem", "admin"}.issubset(user_logins)
+            assert not any(l.startswith("sim_") for l in user_logins)
     finally:
         asyncio.run(engine.dispose())
 

@@ -20,7 +20,9 @@ import {
   adminRefundPayment,
   adminReleasePending,
   adminResetDemo,
+  adminRollbackSimulation,
   adminRunLuckyDraw,
+  adminSimulateCohort,
   adminSimulatePayment,
   adminToggleUserAdmin,
   adminUpdateCashpoint,
@@ -138,6 +140,7 @@ export default function AdminScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState('');
+  const [simResult, setSimResult] = useState('');
   const [error, setError] = useState('');
 
   // Custom payment form (arbitrary amount)
@@ -343,6 +346,79 @@ export default function AdminScreen() {
                       <Text style={styles.kpiValue}>{analytics.engagementPercent}%</Text>
                       <Text style={styles.kpiLabel}>Вовлечённость</Text>
                       <Text style={styles.kpiHint}>доля с достижениями</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.card}>
+                    <View style={styles.simHeadRow}>
+                      <Text style={styles.sectionTitle}>Симуляция для жюри</Text>
+                      <View
+                        style={[
+                          styles.simBadge,
+                          analytics.simulatedUsersCount > 0 ? styles.simBadgeActive : styles.simBadgeIdle,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.simBadgeText,
+                            analytics.simulatedUsersCount > 0 ? styles.simBadgeTextActive : styles.simBadgeTextIdle,
+                          ]}
+                        >
+                          {analytics.simulatedUsersCount > 0 ? 'Когорта активна' : 'Базовый стенд'}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.muted}>
+                      {analytics.simulatedUsersCount > 0
+                        ? `Активна когорта: ${analytics.simulatedUsersCount} чел. за 30 дн.`
+                        : 'Базовый стенд: только реальные демо-аккаунты'}
+                    </Text>
+
+                    {!!simResult && (
+                      <View style={styles.simResultBox}>
+                        <Text style={styles.simResultText} numberOfLines={2}>
+                          {simResult}
+                        </Text>
+                      </View>
+                    )}
+
+                    <View style={styles.simButtonsRow}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={busy}
+                        style={[styles.simPrimaryBtn, busy && styles.simBtnDisabled]}
+                        onPress={() =>
+                          void runAdminAction(async () => {
+                            const res = await adminSimulateCohort();
+                            setSimResult(res.message);
+                            return res.message;
+                          }, 'Симуляция когорты выполнена')
+                        }
+                      >
+                        <Text style={styles.simPrimaryText} numberOfLines={1}>
+                          Запустить 100 чел. · 30 дн.
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={busy || analytics.simulatedUsersCount === 0}
+                        style={[
+                          styles.simDangerBtn,
+                          (busy || analytics.simulatedUsersCount === 0) && styles.simBtnDisabled,
+                        ]}
+                        onPress={() =>
+                          void runAdminAction(async () => {
+                            const res = await adminRollbackSimulation();
+                            setSimResult(res.message);
+                            return res.message;
+                          }, 'Симуляция откатана')
+                        }
+                      >
+                        <Text style={styles.simDangerText} numberOfLines={1}>
+                          Откатить симуляцию
+                        </Text>
+                      </TouchableOpacity>
                     </View>
                   </View>
 
@@ -918,7 +994,7 @@ const styles = StyleSheet.create({
   subtitle: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#506761', marginTop: -6 },
   muted: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#506761' },
 
-  tabsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
+  tabsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, paddingRight: 16 },
   tabChip: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
@@ -976,6 +1052,50 @@ const styles = StyleSheet.create({
   smallRedText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: '#B91C1C' },
   smallOutlineBtn: { borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
   smallOutlineText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark },
+
+  simHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 },
+  simBadge: { borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4 },
+  simBadgeActive: { backgroundColor: '#DCFCE7' },
+  simBadgeIdle: { backgroundColor: '#F1F5F9' },
+  simBadgeText: { fontFamily: 'OpenSans_700Bold', fontSize: 11 },
+  simBadgeTextActive: { color: green },
+  simBadgeTextIdle: { color: '#475569' },
+  simResultBox: {
+    marginTop: 10,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  simResultText: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12.5, color: dark },
+  simButtonsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  simPrimaryBtn: {
+    flex: 1,
+    minWidth: 170,
+    backgroundColor: green,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  simPrimaryText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#FFFFFF' },
+  simDangerBtn: {
+    flex: 1,
+    minWidth: 150,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  simDangerText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#DC2626' },
+  simBtnDisabled: { opacity: 0.45 },
 
   errorText: { fontFamily: 'OpenSans_700Bold', fontSize: 15, color: '#B91C1C' },
 });

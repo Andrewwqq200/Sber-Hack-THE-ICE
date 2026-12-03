@@ -408,11 +408,15 @@ async def league(db, account_id):
     wins = await repository.season_claims(db, start, end)
     status = await dashboard(db, account_id, now)
 
+    accounts = await repository.league_accounts(db)
+    sim_count = sum(1 for record in accounts if str(record.get("login") or "").startswith("sim_"))
+    synthetic_needed = max(0, 194 - sim_count)
+
     members = [
         Profile(id=key, name=name, initials=initials_str, color=color, rank=0, points=visits * POINTS)
         for key, name, initials_str, color, visits in DEMO_MEMBERS
     ]
-    for index in range(194):
+    for index in range(synthetic_needed):
         first_name = SYNTHETIC_NAMES[index % len(SYNTHETIC_NAMES)]
         last_initial = "БВГДЖЗКЛМНОПРС"[index // len(SYNTHETIC_NAMES)]
         members.append(
@@ -426,7 +430,7 @@ async def league(db, account_id):
             )
         )
     acc_str = str(account_id)
-    for record in await repository.league_accounts(db):
+    for record in accounts:
         key = str(record["id"])
         earned = eligible_season_payments(rows_by_account[key], start, min_check=min_check) + wins.get(key, 0)
         name = record["name"]

@@ -1,6 +1,18 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { loadHome, updateTrust } from '@/api/home';
@@ -10,12 +22,23 @@ import { FadeInItem } from '@/components/Motion';
 import { ThemedView } from '@/components/themed-view';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { TopBar } from '@/components/ui/TopBar';
 import { useDemoData } from '@/hooks/use-demo-data';
 import { useSession } from '@/services/session';
 
-const LIMITS = [500, 1000, 2500, 5000] as const;
+const LIMIT_PRESETS = [
+  { value: 0, label: 'Без лимита' },
+  { value: 500, label: '500 ₽' },
+  { value: 1000, label: '1 000 ₽' },
+  { value: 2500, label: '2 500 ₽' },
+  { value: 5000, label: '5 000 ₽' },
+] as const;
+
 const formatLimit = (val: number) => val.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const formatLimitLabel = (val: number) => (val === 0 ? 'Без лимита' : `${formatLimit(val)} ₽`);
+
+const LIMIT_HINT = 'Введите 0 (без лимита) или сумму от 100 до 100 000 ₽';
 
 const questions: InfoItem[] = [
   {
@@ -42,9 +65,13 @@ const questions: InfoItem[] = [
 
 export default function TrustScreen() {
   const { syncFromDashboard } = useSession();
-  const { data, reload } = useDemoData(loadHome);
+  const { data, error, reload } = useDemoData(loadHome);
   const [detail, setDetail] = useState<{ title: string; body: string } | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const [limitModalOpen, setLimitModalOpen] = useState(false);
+  const [limitInput, setLimitInput] = useState('1000');
+  const [limitInvalid, setLimitInvalid] = useState(false);
 
   useEffect(() => {
     if (data) syncFromDashboard(data);
@@ -53,13 +80,29 @@ export default function TrustScreen() {
   const limit = data?.trust?.noPinLimit ?? 1000;
   const paused = data?.trust?.smilePaused ?? false;
 
-  async function cycleLimit() {
+  function openLimitSheet() {
+    setLimitInput(String(limit));
+    setLimitInvalid(false);
+    setLimitModalOpen(true);
+  }
+
+  const trimmed = limitInput.trim();
+  const parsedInput = trimmed === '' ? NaN : Number(trimmed);
+  const isInputValid = Number.isInteger(parsedInput) && (parsedInput === 0 || (parsedInput >= 100 && parsedInput <= 100000));
+
+  async function saveCustomLimit() {
     if (saving) return;
-    const nextIdx = (LIMITS.indexOf(limit as (typeof LIMITS)[number]) + 1) % LIMITS.length;
+    if (!isInputValid) {
+      setLimitInvalid(true);
+      return;
+    }
     setSaving(true);
     try {
-      await updateTrust({ noPinLimit: LIMITS[nextIdx] });
+      await updateTrust({ noPinLimit: parsedInput });
       reload();
+      setLimitModalOpen(false);
+    } catch {
+      setLimitInvalid(true);
     } finally {
       setSaving(false);
     }
@@ -84,77 +127,176 @@ export default function TrustScreen() {
           <TopBar balance={data?.balance} pendingBonuses={data?.pendingBonuses} />
           <Text style={styles.title}>Доверие</Text>
 
-          {/* Первая оплата улыбкой */}
-          <FadeInItem delay={0}>
+          {!data && !error ? (
+            <ListSkeleton count={3} />
+          ) : !data && error ? (
             <View style={styles.card}>
-              <View style={styles.badge}>
-                <Image source={require('@/assets/icons/svgs/clock.svg')} style={styles.badgeIcon} contentFit="contain" />
-                <Text style={styles.badgeText}>Около минуты</Text>
-              </View>
-              <Text style={styles.cardTitle}>Первая оплата улыбкой</Text>
-              <Text style={styles.cardDesc}>Три простых шага и уверенность на кассе с первой покупки.</Text>
-              <ButtonLink
-                title="Открыть памятку"
-                onPress={() =>
-                  setDetail({
-                    title: 'Как оплатить улыбкой',
-                    body: '1. Найдите кассу на карте.\n2. Выберите оплату улыбкой на терминале.\n3. После оплаты проверьте баланс и историю на «Главной».',
-                  })
-                }
-              />
+              <Text style={styles.muted} accessibilityRole="alert">{error}</Text>
+              <ButtonLink title="Повторить" onPress={reload} />
             </View>
-          </FadeInItem>
+          ) : (
+            <>
+              {/* Первая оплата улыбкой */}
+              <FadeInItem delay={0}>
+                <View style={styles.card}>
+                  <View style={styles.badge}>
+                    <Image source={require('@/assets/icons/svgs/clock.svg')} style={styles.badgeIcon} contentFit="contain" />
+                    <Text style={styles.badgeText}>Около минуты</Text>
+                  </View>
+                  <Text style={styles.cardTitle}>Первая оплата улыбкой</Text>
+                  <Text style={styles.cardDesc}>Три простых шага и уверенность на кассе с первой покупки.</Text>
+                  <ButtonLink
+                    title="Открыть памятку"
+                    onPress={() =>
+                      setDetail({
+                        title: 'Как оплатить улыбкой',
+                        body: '1. Найдите кассу на карте.\n2. Выберите оплату улыбкой на терминале.\n3. После оплаты проверьте баланс и историю на «Главной».',
+                      })
+                    }
+                  />
+                </View>
+              </FadeInItem>
 
-          <FadeInItem delay={70}>
-            <Text style={styles.section}>Контроль оплаты</Text>
-            <View style={styles.listCard}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={styles.controlRow}
-                disabled={saving}
-                onPress={() => void cycleLimit()}
-              >
-                <View style={styles.iconBox}>
-                  <Image source={require('@/assets/icons/svgs/lock.svg')} style={styles.icon} contentFit="contain" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>Лимит без кода улыбки</Text>
-                  <Text style={styles.muted}>Сейчас до {formatLimit(limit)} ₽ · нажмите для смены</Text>
-                </View>
-                <Text style={styles.limitChip}>{formatLimit(limit)} ₽</Text>
-              </TouchableOpacity>
+              <FadeInItem delay={70}>
+                <Text style={styles.section}>Контроль оплаты</Text>
+                <View style={styles.listCard}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Настроить лимит без кода улыбки"
+                    style={styles.controlRow}
+                    disabled={saving}
+                    onPress={openLimitSheet}
+                  >
+                    <View style={styles.iconBox}>
+                      <Image source={require('@/assets/icons/svgs/lock.svg')} style={styles.icon} contentFit="contain" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rowTitle}>Лимит без кода улыбки</Text>
+                      <Text style={styles.muted}>
+                        {limit === 0
+                          ? 'Без подтверждения кодом · нажмите для смены'
+                          : `Сейчас до ${formatLimit(limit)} ₽ · нажмите для смены`}
+                      </Text>
+                    </View>
+                    <Text style={styles.limitChip}>{formatLimitLabel(limit)}</Text>
+                  </TouchableOpacity>
 
-              <View style={[styles.controlRow, styles.divider]}>
-                <View style={styles.iconBox}>
-                  <Image source={require('@/assets/icons/svgs/shield.svg')} style={styles.icon} contentFit="contain" />
+                  <View style={[styles.controlRow, styles.divider]}>
+                    <View style={styles.iconBox}>
+                      <Image source={require('@/assets/icons/svgs/shield.svg')} style={styles.icon} contentFit="contain" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rowTitle}>Пауза оплаты улыбкой</Text>
+                      <Text style={styles.muted}>{paused ? 'Оплата приостановлена' : 'Оплата доступна'}</Text>
+                    </View>
+                    <Switch
+                      value={paused}
+                      disabled={saving}
+                      trackColor={{ false: '#CBD5E1', true: '#86EFAC' }}
+                      thumbColor={paused ? '#148F2C' : '#F8FAFC'}
+                      onValueChange={(v) => void togglePause(v)}
+                    />
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>Пауза оплаты улыбкой</Text>
-                  <Text style={styles.muted}>{paused ? 'Оплата приостановлена' : 'Оплата доступна'}</Text>
-                </View>
-                <Switch
-                  value={paused}
-                  disabled={saving}
-                  trackColor={{ false: '#CBD5E1', true: '#86EFAC' }}
-                  thumbColor={paused ? '#148F2C' : '#F8FAFC'}
-                  onValueChange={(v) => void togglePause(v)}
-                />
-              </View>
-            </View>
-          </FadeInItem>
+              </FadeInItem>
 
-          <FadeInItem delay={140}>
-            <Text style={styles.section}>Частые вопросы</Text>
-            <InfoList items={questions} onSelect={setDetail} />
-          </FadeInItem>
+              <FadeInItem delay={140}>
+                <Text style={styles.section}>Частые вопросы</Text>
+                <InfoList items={questions} onSelect={setDetail} />
+              </FadeInItem>
+            </>
+          )}
         </ScrollView>
       </SafeAreaView>
+
       <DetailSheet detail={detail} onClose={() => setDetail(null)} />
+
+      <Modal
+        visible={limitModalOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!saving) setLimitModalOpen(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              if (!saving) setLimitModalOpen(false);
+            }}
+            accessibilityLabel="Закрыть настройку лимита"
+          />
+          <View style={styles.sheet} accessibilityViewIsModal>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Лимит без кода улыбки</Text>
+            <Text style={styles.sheetSub}>
+              Выберите быстрый пресет или укажите свою сумму в рублях
+            </Text>
+
+            <View style={styles.presetsRow}>
+              {LIMIT_PRESETS.map((preset) => {
+                const active = isInputValid && parsedInput === preset.value;
+                return (
+                  <TouchableOpacity
+                    key={preset.value}
+                    accessibilityRole="button"
+                    style={[styles.presetPill, active && styles.presetPillActive]}
+                    onPress={() => {
+                      setLimitInput(String(preset.value));
+                      setLimitInvalid(false);
+                    }}
+                  >
+                    <Text style={[styles.presetText, active && styles.presetTextActive]}>
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.inputLabel}>Своя сумма (₽)</Text>
+            <TextInput
+              accessibilityLabel="Сумма лимита без кода в рублях"
+              value={limitInput}
+              onChangeText={(val) => {
+                setLimitInput(val.replace(/[^0-9]/g, ''));
+                setLimitInvalid(false);
+              }}
+              keyboardType="number-pad"
+              placeholder="Например, 1500"
+              placeholderTextColor="#94A3B8"
+              maxLength={6}
+              style={[styles.limitInput, limitInvalid && styles.limitInputError]}
+            />
+            <Text style={[styles.helperText, limitInvalid && styles.helperTextError]}>
+              {LIMIT_HINT}
+            </Text>
+
+            <ButtonLink
+              title="Сохранить"
+              variant="primary"
+              loading={saving}
+              onPress={() => void saveCustomLimit()}
+            />
+            <ButtonLink
+              title="Отмена"
+              variant="outline"
+              disabled={saving}
+              onPress={() => setLimitModalOpen(false)}
+            />
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </ThemedView>
   );
 }
 
 const fontBold = 'OpenSans_700Bold';
+const fontSemi = 'OpenSans_600SemiBold';
 const fontRegular = 'OpenSans_400Regular';
 
 const cardFlat = {
@@ -167,7 +309,7 @@ const cardFlat = {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F2F4F3' },
   safeArea: { flex: 1, zIndex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 100 },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 112 },
   title: { fontFamily: fontBold, fontSize: 30, color: '#000000', marginBottom: 12 },
   section: { fontFamily: fontBold, fontSize: 21, color: '#000000', marginTop: 18, marginBottom: 12 },
   muted: { fontFamily: fontRegular, fontSize: 13, color: '#506761' },
@@ -193,5 +335,107 @@ const styles = StyleSheet.create({
   iconBox: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },
   icon: { width: 20, height: 20 },
   rowTitle: { fontFamily: fontBold, fontSize: 15, color: '#000000' },
-  limitChip: { fontFamily: fontBold, fontSize: 13, color: '#148F2C', backgroundColor: '#E6F4EA', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  limitChip: {
+    fontFamily: fontBold,
+    fontSize: 13,
+    color: '#148F2C',
+    backgroundColor: '#E6F4EA',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    fontVariant: ['tabular-nums'],
+  },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(17, 41, 32, 0.4)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 28,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  sheetTitle: {
+    fontFamily: fontBold,
+    fontSize: 20,
+    color: '#102B25',
+  },
+  sheetSub: {
+    fontFamily: fontRegular,
+    fontSize: 13,
+    color: '#506761',
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  presetsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 14,
+  },
+  presetPill: {
+    backgroundColor: '#F2F4F3',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(15,42,34,0.08)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  presetPillActive: {
+    backgroundColor: '#E6F4EA',
+    borderColor: '#148F2C',
+  },
+  presetText: {
+    fontFamily: fontBold,
+    fontSize: 13,
+    color: '#102B25',
+    fontVariant: ['tabular-nums'],
+  },
+  presetTextActive: {
+    color: '#148F2C',
+  },
+  inputLabel: {
+    fontFamily: fontSemi,
+    fontSize: 12.5,
+    color: '#45665B',
+    marginBottom: 6,
+  },
+  limitInput: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontFamily: fontBold,
+    fontSize: 16,
+    color: '#102B25',
+    fontVariant: ['tabular-nums'],
+  },
+  limitInputError: {
+    borderColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
+  },
+  helperText: {
+    fontFamily: fontRegular,
+    fontSize: 12,
+    color: '#506761',
+    marginTop: 6,
+  },
+  helperTextError: {
+    color: '#DC2626',
+    fontFamily: fontSemi,
+  },
 });

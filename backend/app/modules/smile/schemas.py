@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Method = Literal["smile", "card"]
 CashCategory = Literal["coffee", "groceries", "pharmacy"]
@@ -111,8 +111,17 @@ class TrustSettings(BaseModel):
 
 
 class TrustUpdate(BaseModel):
-    noPinLimit: Literal[500, 1000, 2500, 5000] | None = None
+    noPinLimit: int | None = None
     smilePaused: bool | None = None
+
+    @field_validator("noPinLimit")
+    @classmethod
+    def validate_no_pin_limit(cls, value: int | None) -> int | None:
+        if value is None:
+            return None
+        if value == 0 or 100 <= value <= 100000:
+            return value
+        raise ValueError("Лимит без PIN должен быть 0 (без лимита) или от 100 до 100 000 ₽")
 
 
 class Dashboard(BaseModel):
@@ -283,6 +292,7 @@ class AnalyticsFunnelStep(BaseModel):
 class AdminAnalytics(BaseModel):
     mau: int
     totalUsers: int
+    simulatedUsersCount: int = 0
     retentionD7: int
     retentionD30: int
     smileSharePercent: int
@@ -294,3 +304,16 @@ class AdminAnalytics(BaseModel):
     refundedCount: int
     dailySeries: list[AnalyticsDailyPoint]
     funnel: list[AnalyticsFunnelStep]
+
+
+class AdminSimulateCohortResult(BaseModel):
+    simulatedUsers: int
+    paymentsCreated: int
+    drawsCreated: int
+    refundsCreated: int
+    message: str
+
+
+class AdminRollbackResult(BaseModel):
+    removedUsers: int
+    message: str

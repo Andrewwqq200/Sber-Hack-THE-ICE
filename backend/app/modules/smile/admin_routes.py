@@ -19,6 +19,8 @@ from app.modules.smile.schemas import (
     AdminOverview,
     AdminPaymentRow,
     AdminRefundRequest,
+    AdminRollbackResult,
+    AdminSimulateCohortResult,
     AdminSimulatePayment,
     AdminUserRow,
     AnalyticsDailyPoint,
@@ -266,6 +268,20 @@ async def reset_demo(admin=Depends(require_admin)):
     return {"ok": True}
 
 
+@router.post("/simulate-cohort", response_model=AdminSimulateCohortResult)
+async def simulate_cohort(admin=Depends(require_admin)):
+    async with engine.begin() as db:
+        res = await repository.run_simulation_cohort(db, users_count=100, days=30)
+    return AdminSimulateCohortResult(**res)
+
+
+@router.post("/rollback-simulation", response_model=AdminRollbackResult)
+async def rollback_simulation(admin=Depends(require_admin)):
+    async with engine.begin() as db:
+        res = await repository.rollback_simulation_cohort(db)
+    return AdminRollbackResult(**res)
+
+
 @router.get("/payments", response_model=list[AdminPaymentRow])
 async def list_payments(admin=Depends(require_admin)):
     async with engine.connect() as db:
@@ -410,6 +426,7 @@ async def get_analytics(admin=Depends(require_admin)):
         claim_totals = await repository.all_claims_sums_for_admin(db)
 
     total_users = len(users)
+    simulated_users_count = sum(1 for u in users if str(u.get("login") or "").startswith("sim_"))
     active_payments = [p for p in payments if not p.get("refunded")]
     refunded_count = sum(1 for p in payments if p.get("refunded"))
 
@@ -498,6 +515,7 @@ async def get_analytics(admin=Depends(require_admin)):
     return AdminAnalytics(
         mau=mau,
         totalUsers=total_users,
+        simulatedUsersCount=simulated_users_count,
         retentionD7=retention_d7,
         retentionD30=retention_d30,
         smileSharePercent=smile_share,

@@ -37,13 +37,13 @@ function RefundShieldIcon({ size = 20 }: { size?: number }) {
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
         d="M12 3.5L18.5 6.2V11.4C18.5 15.6 15.7 19.1 12 20.5C8.3 19.1 5.5 15.6 5.5 11.4V6.2L12 3.5Z"
-        stroke="#DC2626"
+        stroke="#B45309"
         strokeWidth={2}
         strokeLinejoin="round"
       />
       <Path
         d="M9.5 12H14.5M9.5 12L11.5 10M9.5 12L11.5 14"
-        stroke="#DC2626"
+        stroke="#B45309"
         strokeWidth={1.9}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -92,7 +92,7 @@ export default function BonusesScreen() {
         title: row.title,
         bonus: row.bonus,
         date: row.claimedAt,
-        status: row.status === 'refunded' ? 'Возврат' : 'Начислено',
+        status: row.status === 'refunded' ? 'Возврат приза' : 'Начислено',
         kind: row.status === 'refunded' ? ('refunded' as const) : ('credited' as const),
       })),
       ...(data.history ?? [])
@@ -217,7 +217,7 @@ export default function BonusesScreen() {
                         style={[
                           styles.iconBox,
                           isFrozen && { backgroundColor: '#FEF9C3' },
-                          isRefunded && { backgroundColor: '#FEE2E2' },
+                          isRefunded && { backgroundColor: '#FEF3C7' },
                         ]}
                       >
                         {isFrozen ? (
@@ -234,14 +234,21 @@ export default function BonusesScreen() {
                       </View>
                       <View style={styles.rowMain}>
                         <Text style={styles.rowTitle}>{row.title}</Text>
-                        <Text style={styles.muted}>{paymentDate(row.date)}</Text>
+                        {isRefunded ? (
+                          <>
+                            <Text style={styles.refundSub}>Отмена приза в холде · баланс сохранён</Text>
+                            <Text style={styles.muted}>{paymentDate(row.date)}</Text>
+                          </>
+                        ) : (
+                          <Text style={styles.muted}>{paymentDate(row.date)}</Text>
+                        )}
                       </View>
                       <View style={styles.rowRight}>
                         <Text
                           style={[
                             styles.bonus,
                             isFrozen && { color: '#CA8A04' },
-                            isRefunded && { color: '#DC2626' },
+                            isRefunded && { color: '#64748B' },
                             isRefunded && row.bonus === 0 && styles.bonusNoDeduction,
                           ]}
                         >
@@ -269,7 +276,7 @@ export default function BonusesScreen() {
                               isFrozen
                                 ? { color: '#A16207' }
                                 : isRefunded
-                                ? { color: '#DC2626' }
+                                ? { color: '#475569' }
                                 : { color: '#15803D' },
                             ]}
                           >
@@ -372,12 +379,13 @@ const styles = StyleSheet.create({
   icon: { width: 20, height: 20 },
   rowMain: { flex: 1 },
   rowTitle: { fontFamily: fontBold, fontSize: 15, color: '#000000' },
+  refundSub: { fontFamily: fontRegular, fontSize: 12, color: '#92400E', marginTop: 1 },
   rowRight: { alignItems: 'flex-end', gap: 4 },
   bonus: { fontFamily: fontBold, fontSize: 16, color: '#148F2C' },
   bonusNoDeduction: { fontSize: 13 },
   statusPill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
   statusPillFrozen: { backgroundColor: '#FEF9C3', borderWidth: 1, borderColor: '#FDE047' },
-  statusPillRefunded: { backgroundColor: '#FEE2E2' },
+  statusPillRefunded: { backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
   statusPillCredited: { backgroundColor: '#DCFCE7' },
   statusPillText: { fontFamily: fontBold, fontSize: 11 },
 });

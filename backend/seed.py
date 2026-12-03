@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.core.db import IS_SQLITE, engine
 from app.modules.smile.accounts import ADMIN_ID, ARTEM, MARINA, password_hasher
-from app.modules.smile.repository import db_dt, db_uuid
+from app.modules.smile.repository import db_dt, db_uuid, rollback_simulation_cohort
 from app.modules.smile.services import MOSCOW
 
 FIXTURES = [
@@ -44,6 +44,7 @@ async def reset_demo_data(db, reset=False):
         ))
 
     if reset:
+        await rollback_simulation_cohort(db)
         await db.execute(text("""
             DELETE FROM smile_lucky_draws WHERE winner_account_id IN (:marina, :artem)
         """), dict(marina=db_uuid(MARINA), artem=db_uuid(ARTEM)))

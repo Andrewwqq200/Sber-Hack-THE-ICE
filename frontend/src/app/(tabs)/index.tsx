@@ -326,7 +326,7 @@ export default function HomeScreen() {
                 </View>
                 <View style={styles.benefitDivider} />
                 <View style={styles.benefitCol}>
-                  <Text style={styles.benefitValue}>до 2 000 ₽</Text>
+                  <Text style={styles.benefitValue}>до 2 000 Б</Text>
                   <Text style={styles.benefitLabel}>шанс на чек</Text>
                 </View>
                 <View style={styles.benefitDivider} />
