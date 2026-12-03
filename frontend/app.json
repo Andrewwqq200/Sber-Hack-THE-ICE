@@ -34,7 +34,13 @@
         }
       ],
       "expo-image",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Покажем ближайшие кассы с оплатой улыбкой рядом с вами"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

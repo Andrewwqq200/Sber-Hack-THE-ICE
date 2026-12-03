@@ -19,6 +19,7 @@ bearer = HTTPBearer(auto_error=False)
 Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
 MARINA = "00000000-0000-4000-8000-000000000001"
 ARTEM = "00000000-0000-4000-8000-000000000002"
+ADMIN_ID = "00000000-0000-4000-8000-000000000003"
 
 
 class Login(BaseModel):
@@ -43,12 +44,18 @@ async def get_account(credentials: Credentials):
         raise HTTPException(401, "Войдите в аккаунт")
     async with engine.connect() as db:
         account = (await db.execute(text("""
-            SELECT a.id, a.name, a.login FROM smile_sessions s
+            SELECT a.id, a.name, a.login, a.is_admin FROM smile_sessions s
             JOIN smile_accounts a ON a.id = s.account_id
             WHERE s.token_hash = :key AND s.expires_at > now()
         """), {"key": digest(credentials.credentials)})).mappings().one_or_none()
     if account is None:
         raise HTTPException(401, "Сеанс истёк. Войдите снова.")
+    return account
+
+
+async def require_admin(account=Depends(get_account)):
+    if not account.get("is_admin"):
+        raise HTTPException(403, "Доступ только для администратора")
     return account
 
 
@@ -62,8 +69,13 @@ async def create_session(db, account):
 
 
 def public_account(account):
-    return {"id": str(account["id"]), "name": account["name"],
-            "initials": initials(account["name"]), "color": "#CFE9D3"}
+    return {
+        "id": str(account["id"]),
+        "name": account["name"],
+        "initials": initials(account["name"]),
+        "color": "#CFE9D3",
+        "isAdmin": bool(account.get("is_admin", False)),
+    }
 
 
 @router.post("/signup", status_code=201)
@@ -76,7 +88,7 @@ async def sign_up(data: Register):
         row = (await db.execute(text("""
             INSERT INTO smile_accounts(id, login, name, password_hash)
             VALUES(:id, :login, :name, :password) ON CONFLICT(login) DO NOTHING
-            RETURNING id, login, name
+            RETURNING id, login, name, is_admin
         """), {"id": uuid4(), "login": data.login.lower(), "name": name,
                "password": hashed})).mappings().one_or_none()
         if row is None:
@@ -92,7 +104,7 @@ async def hash_password(password):
 async def login(data: Login):
     async with engine.begin() as db:
         row = (await db.execute(text("""
-            SELECT id, login, name, password_hash FROM smile_accounts WHERE login = :login
+            SELECT id, login, name, password_hash, is_admin FROM smile_accounts WHERE login = :login
         """), {"login": data.login.lower()})).mappings().one_or_none()
         hashed = (row["password_hash"] if row else None) or dummy_password_hash
         valid = await run_in_threadpool(password_hasher.verify, data.password, hashed)

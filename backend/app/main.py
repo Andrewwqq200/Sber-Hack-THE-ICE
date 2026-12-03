@@ -4,6 +4,7 @@ from sqlalchemy import text
 
 from app.core.db import engine
 from app.modules.smile.accounts import router as auth_router
+from app.modules.smile.admin_routes import router as admin_router
 from app.modules.smile.routes import router as demo_router
 
 app = FastAPI(
@@ -14,11 +15,12 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 app.include_router(auth_router)
 app.include_router(demo_router)
+app.include_router(admin_router)
 
 
 @app.get("/")
