@@ -35,6 +35,13 @@ def now_param():
     return now.isoformat() if IS_SQLITE else now
 
 
+def fmt_shop(shop: str) -> str:
+    """Wrap shop name in «...» unless it already contains quotes."""
+    if "«" in shop or '"' in shop:
+        return shop
+    return f"«{shop}»"
+
+
 async def payment_history(db, account_id, now):
     result = await db.execute(text("""
         SELECT id, method, amount, shop, paid_at, pending, refunded, refunded_amount
@@ -512,7 +519,7 @@ async def release_payment_pending(db, account_id, payment_id: str):
         account_id,
         kind="release",
         title="Бонусы разморожены!",
-        body=f"+{bonuses} Спасибо за чек в «{row['shop']}» зачислены на ваш баланс.",
+        body=f"+{bonuses} Спасибо за чек в {fmt_shop(row['shop'])} зачислены на ваш баланс.",
     )
     return {"releasedBonuses": bonuses}
 
@@ -561,20 +568,18 @@ async def refund_payment(db, account_id, payment_id: str, refund_kopeks: int | N
             status="refunded",
         )
     if is_full:
-        body = (
-            f"Чек на {round(actual_refund / 100)} ₽ в «{row['shop']}» возвращён. Баланс, серия и достижения сохранены."
-            + (f" Замороженный выигрыш ({clawback_bonuses} Спасибо) аннулирован." if clawback_bonuses > 0 else "")
+        body = f"Чек {round(actual_refund / 100)} ₽ возвращён. Бонусы, серия и достижения сохранены." + (
+            f" Приз {clawback_bonuses} Спасибо отменён." if clawback_bonuses > 0 else ""
         )
     else:
-        body = (
-            f"Частичный возврат {round(actual_refund / 100)} ₽ в «{row['shop']}». Баланс и серия сохранены."
-            + (f" Холд пересчитан пропорционально: −{clawback_bonuses}, остаток {round(new_pending / 100)} Спасибо." if clawback_kopeks > 0 else "")
+        body = f"Возврат {round(actual_refund / 100)} ₽. Бонусы и серия сохранены." + (
+            f" Приз пересчитан: осталось {round(new_pending / 100)} Спасибо." if clawback_kopeks > 0 else ""
         )
     await add_notification(
         db,
         account_id,
-        kind="refund",
-        title="Возврат по чеку" if is_full else "Частичный возврат",
+        kind="refund_hold",
+        title="Возврат оформлен" if is_full else "Частичный возврат",
         body=body,
     )
     return {

@@ -39,20 +39,21 @@ export default function LoginScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <View style={styles.screen}>
       <GradientCard />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <FadeInItem delay={0}>
-          <View style={styles.brandRow}>
-            <View style={styles.logoBox}>
-              <SmileBrandIcon size={28} />
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+          <FadeInItem delay={0}>
+            <View style={styles.brandRow}>
+              <View style={styles.logoBox}>
+                <SmileBrandIcon size={28} />
+              </View>
+              <View>
+                <Text style={styles.title}>СберУлыбка</Text>
+                <Text style={styles.sub}>Серии оплат, купоны партнёров и лига</Text>
+              </View>
             </View>
-            <View>
-              <Text style={styles.title}>СберУлыбка</Text>
-              <Text style={styles.sub}>Серии оплат, бонусы Спасибо и лига</Text>
-            </View>
-          </View>
-        </FadeInItem>
+          </FadeInItem>
 
         <FadeInItem delay={60}>
           <View style={styles.card}>
@@ -121,35 +122,43 @@ export default function LoginScreen() {
               onPress={() => submit('artem')}
             />
           </View>
-        </FadeInItem>
-      </ScrollView>
-    </SafeAreaView>
+          </FadeInItem>
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f1f7f4' },
-  content: { padding: 18, gap: 14, maxWidth: 480, width: '100%', alignSelf: 'center' },
+  screen: { flex: 1, backgroundColor: '#F3F3F3' },
+  safeArea: { flex: 1, zIndex: 1 },
+  content: { padding: 16, gap: 14, maxWidth: 480, width: '100%', alignSelf: 'center' },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
   logoBox: {
     width: 52,
     height: 52,
     borderRadius: 26,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#0F2A22',
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
-  title: { fontFamily: 'OpenSans_700Bold', fontSize: 28, color: '#102B25' },
-  heading: { fontFamily: 'OpenSans_700Bold', fontSize: 18, color: '#102B25', marginBottom: 4 },
+  title: { fontFamily: 'OpenSans_700Bold', fontSize: 30, color: '#000000' },
+  heading: { fontFamily: 'OpenSans_700Bold', fontSize: 20, color: '#102B25', marginBottom: 4 },
   sub: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#25473E' },
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
     padding: 18,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    shadowColor: '#0F2A22',
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   label: { fontFamily: 'OpenSans_600SemiBold', marginTop: 10, marginBottom: 4, color: '#102B25', fontSize: 13 },
   input: {

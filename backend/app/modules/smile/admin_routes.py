@@ -167,24 +167,20 @@ async def simulate_payment(user_id: UUID, body: AdminSimulatePayment, admin=Depe
                 user_id,
                 kind="lucky_win",
                 title="Счастливый чек!",
-                body=f"Поздравляем! +{prize_bonuses} Спасибо за чек {body.amountRub} ₽ в «{body.shop}» заморожены на 14 дней.",
+                body=f"+{prize_bonuses} Спасибо за чек в {repository.fmt_shop(body.shop)}. Зачислим через 14 дней.",
             )
         elif body.method == "card":
             await repository.add_notification(
                 db,
                 user_id,
                 kind="nudge_card",
-                title="На этой кассе можно улыбкой",
-                body=f"{body.amountRub} ₽ оплачено картой в «{body.shop}». В следующий раз попробуйте улыбкой — это быстрее и копит бонусы Спасибо!",
+                title="Здесь можно улыбкой",
+                body=f"Картой {body.amountRub} ₽. В следующий раз — улыбкой: быстрее и с шансом на приз.",
             )
         else:
             note_body = (
                 f"{body.amountRub} ₽ · {body.shop}. "
-                + (
-                    f"+{earned_points} очков в лиге, серия обновлена."
-                    if qualified
-                    else "Серия сохранена! Для очков лиги нужен чек от 150 ₽."
-                )
+                + (f"+{earned_points} очков лиги, серия обновлена." if qualified else "Серия сохранена.")
             )
             await repository.add_notification(
                 db,
@@ -354,8 +350,8 @@ async def run_lucky_draw(body: AdminDrawRequest | None = None, admin=Depends(req
             db,
             uid,
             kind="lucky_win",
-            title="Ваш чек выиграл в «Счастливом чеке»!",
-            body=f"+{prize_bonuses} Спасибо за покупку в «{winner_pay['shop']}» заморожены на 14 дней (защита от возврата).",
+            title="Счастливый чек!",
+            body=f"+{prize_bonuses} Спасибо за чек в {repository.fmt_shop(winner_pay['shop'])}. Зачислим через 14 дней.",
         )
     return LuckyDrawItem(
         id=draw["id"],
@@ -400,7 +396,7 @@ async def notify_user(user_id: UUID, body: AdminNotifyUser, admin=Depends(requir
         users = await repository.admin_users(db)
         if not any(str(u["id"]) == str(user_id) for u in users):
             raise HTTPException(404, "Пользователь не найден")
-        nid = await repository.add_notification(db, user_id, "admin", body.title, body.body)
+        nid = await repository.add_notification(db, user_id, "admin_custom", body.title, body.body)
         return {"ok": True, "id": nid}
 
 

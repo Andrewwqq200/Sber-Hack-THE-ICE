@@ -37,6 +37,22 @@ export interface Trial {
   bonus: number;
   done: boolean;
   claimed: boolean;
+  couponShop: string;
+  couponDiscount: string;
+  couponCode: string;
+  couponTerms: string;
+  partnerKey: string;
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  shop: string;
+  discount: string;
+  terms: string;
+  partnerKey: string;
+  unlocked: boolean;
+  sourceTitle: string;
 }
 
 export interface StreakReward {
@@ -45,6 +61,8 @@ export interface StreakReward {
   bonus: number;
   done: boolean;
   claimed: boolean;
+  multiplier: number;
+  chancePercent: string;
 }
 
 export interface Reward {
@@ -92,6 +110,7 @@ export interface Dashboard {
   trials: Trial[];
   streakRewards: StreakReward[];
   rewards: Reward[];
+  coupons: Coupon[];
   balance: number;
   history: Payment[];
   achievements: Achievement[];

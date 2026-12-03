@@ -1,26 +1,36 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { Image } from 'expo-image';
+import { useFocusEffect } from 'expo-router';
 
-import { loadCashpoints, type CashPoint } from '@/api/home';
+import { loadCashpoints, type CashCategory, type CashPoint } from '@/api/home';
 import { FadeInItem } from '@/components/Motion';
 import { ThemedView } from '@/components/themed-view';
 import { ButtonLink } from '@/components/ui/button/Button';
+import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
+import { TopBar } from '@/components/ui/TopBar';
+import { useSession } from '@/services/session';
 
 type Category = 'all' | 'nearby' | 'groceries' | 'coffee' | 'pharmacy';
 
 const KEY = process.env.EXPO_PUBLIC_DGIS_API_KEY ?? '';
 
 const FILTERS: { id: Category; label: string }[] = [
-  { id: 'nearby', label: 'Рядом' },
-  { id: 'groceries', label: 'Продукты' },
   { id: 'coffee', label: 'Кофейни' },
+  { id: 'groceries', label: 'Продукты' },
   { id: 'pharmacy', label: 'Аптеки' },
+  { id: 'nearby', label: 'Рядом' },
 ];
+
+const CATEGORY_LABELS: Record<CashCategory, string> = {
+  coffee: 'Кофейня',
+  groceries: 'Продукты',
+  pharmacy: 'Аптека',
+};
 
 const FALLBACK_POINTS: CashPoint[] = [
   { id: 'cp-1', title: 'Кофейня «Север»', address: 'ул. Кирова, 18', category: 'coffee', coords: [129.7324, 62.0281], verifiedToday: true, active: true },
@@ -48,24 +58,55 @@ const openIn2Gis = (coords: [number, number]) => {
   void Linking.openURL(url).catch(() => undefined);
 };
 
+const PIN_SHARED_CSS = `
+  .smile-pin { position: relative; width: 34px; height: 34px; border-radius: 50%; background: #FFFFFF; border: 2.5px solid #148F2C; box-shadow: 0 3px 8px rgba(15,42,34,.22); display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+  .smile-pin.nearest { width: 38px; height: 38px; background: #148F2C; border: 2.5px solid #FFFFFF; }
+  .smile-pin svg { width: 17px; height: 17px; display: block; }
+  .smile-pin .pin-check { position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: #148F2C; border: 1.5px solid #FFFFFF; color: #FFFFFF; font-size: 9px; font-weight: 700; line-height: 11px; text-align: center; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+  .map-legend { position: absolute; left: 10px; bottom: 10px; z-index: 1000; background: rgba(255,255,255,0.95); color: #102B25; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,42,34,.14); pointer-events: none; }
+  .map-legend span { color: #148F2C; margin-right: 3px; }
+`;
+
+const PIN_MARKER_SCRIPT = `
+  function catSvg(cat, color) {
+    if (cat === 'coffee') {
+      return '<svg viewBox="0 0 24 24" fill="none"><path d="M4 9H16V14C16 17.3 13.3 20 10 20C6.7 20 4 17.3 4 14V9Z" stroke="' + color + '" stroke-width="2.1" stroke-linejoin="round"/><path d="M16 10.5H18C19.4 10.5 20.5 11.6 20.5 13C20.5 14.4 19.4 15.5 18 15.5H16" stroke="' + color + '" stroke-width="2.1" stroke-linecap="round"/><path d="M7.5 4.5V6.5M12.5 4.5V6.5" stroke="' + color + '" stroke-width="2.1" stroke-linecap="round"/></svg>';
+    }
+    if (cat === 'pharmacy') {
+      return '<svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="3.5" width="17" height="17" rx="4" stroke="' + color + '" stroke-width="2.1"/><path d="M12 8V16M8 12H16" stroke="' + color + '" stroke-width="2.3" stroke-linecap="round"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none"><path d="M4 9.5L5.5 5H18.5L20 9.5M4 9.5H20M5.5 12V19H18.5V12" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 19V15H14V19" stroke="' + color + '" stroke-width="2" stroke-linejoin="round"/></svg>';
+  }
+  function escapeHtml(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function pinHtml(pt, isNearest) {
+    const cls = isNearest ? 'smile-pin nearest' : 'smile-pin';
+    const iconColor = isNearest ? '#FFFFFF' : '#148F2C';
+    const check = pt.verifiedToday ? '<span class="pin-check">✓</span>' : '';
+    return '<div class="' + cls + '" title="' + escapeHtml(pt.title) + '">' + catSvg(pt.category, iconColor) + check + '</div>';
+  }
+`;
+
 const build2GisHtml = (apiKey: string, points: CashPoint[], userLocation: [number, number] | null, nearestId: string | null) => `<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <style>
-    html, body, #map { margin: 0; width: 100%; height: 100%; overflow: hidden; }
-    .pin { width: 32px; height: 32px; border-radius: 16px 16px 16px 2px; transform: rotate(-45deg); background: #148F2C; border: 2px solid #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
-    .pin.nearest { background: #F5A623; width: 38px; height: 38px; border-radius: 19px 19px 19px 2px; }
-    .pin span { transform: rotate(45deg); color: #fff; font-size: 12px; font-weight: 700; }
+    html, body, #map { margin: 0; width: 100%; height: 100%; overflow: hidden; position: relative; }
+    ${PIN_SHARED_CSS}
   </style>
   <script src="https://mapgl.2gis.com/api/js/v1"></script>
 </head>
 <body>
   <div id="map"></div>
+  <div class="map-legend"><span>✓</span>Терминал проверен</div>
   <script>
     const pts = ${JSON.stringify(points)};
     const userLocation = ${JSON.stringify(userLocation)};
+    const nearestId = ${JSON.stringify(nearestId)};
+    ${PIN_MARKER_SCRIPT}
     const map = new mapgl.Map('map', {
       center: userLocation || pts[0]?.coords || [129.7335, 62.0281],
       zoom: 15,
@@ -81,12 +122,14 @@ const build2GisHtml = (apiKey: string, points: CashPoint[], userLocation: [numbe
       new mapgl.HtmlMarker(map, { coordinates: userLocation, html: el });
     }
     pts.forEach((pt) => {
-      const el = document.createElement('div');
-      const cls = pt.id === ${JSON.stringify(nearestId)} ? 'pin nearest' : 'pin';
-      el.innerHTML = '<div class="' + cls + '" title="' + pt.title + '"><span>•</span></div>';
-      new mapgl.HtmlMarker(map, { coordinates: pt.coords, html: el.firstChild });
+      const wrap = document.createElement('div');
+      wrap.innerHTML = pinHtml(pt, pt.id === nearestId);
+      const markerEl = wrap.firstChild;
+      const verifiedNote = pt.verifiedToday ? ' · ✓ Терминал проверен' : '';
+      markerEl.title = pt.title + ' (' + pt.address + verifiedNote + ')';
+      new mapgl.HtmlMarker(map, { coordinates: pt.coords, html: markerEl });
     });
-    const nearest = pts.find((pt) => pt.id === ${JSON.stringify(nearestId)});
+    const nearest = pts.find((pt) => pt.id === nearestId);
     if (userLocation && nearest) {
       map.fitBounds(
         {
@@ -107,25 +150,27 @@ const buildOsmLeafletHtml = (points: CashPoint[], userLocation: [number, number]
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    html, body, #map { margin: 0; width: 100%; height: 100%; background: #eef3ef; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
-    .pin { width: 26px; height: 26px; border-radius: 13px 13px 13px 2px; transform: rotate(-45deg); background: #148F2C; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); display:flex; align-items:center; justify-content:center; }
-    .pin.nearest { width: 32px; height: 32px; border-radius: 16px 16px 16px 2px; background: #F5A623; }
-    .pin::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+    html, body, #map { margin: 0; width: 100%; height: 100%; background: #eef3ef; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; position: relative; }
     .user-dot { width: 16px; height: 16px; border-radius: 50%; background: #4285F4; border: 3px solid #fff; box-shadow: 0 0 8px rgba(66,133,244,.65); }
-    .leaflet-control-attribution { font-size: 9px !important; opacity: 0.7; }
+    .leaflet-control-attribution { font-size: 9px !important; opacity: 0.85; margin: 0 8px 6px 0 !important; padding: 1px 6px !important; border-radius: 6px !important; background: rgba(255,255,255,0.85) !important; }
+    ${PIN_SHARED_CSS}
   </style>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
   <div id="map"></div>
+  <div class="map-legend"><span>✓</span>Терминал проверен</div>
   <script>
     const pts = ${JSON.stringify(points)};
     const userLoc = ${JSON.stringify(userLocation)};
+    const nearestId = ${JSON.stringify(nearestId)};
+    ${PIN_MARKER_SCRIPT}
     const center = userLoc ? [userLoc[1], userLoc[0]] : (pts[0] ? [pts[0].coords[1], pts[0].coords[0]] : [62.0281, 129.7335]);
-    const map = L.map('map', { zoomControl: true, attributionControl: true }).setView(center, 15);
+    const map = L.map('map', { zoomControl: true, attributionControl: false }).setView(center, 15);
+    L.control.attribution({ prefix: false }).addTo(map);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '© OpenStreetMap',
+      attribution: '© OSM',
     }).addTo(map);
     const bounds = [];
     if (userLoc) {
@@ -134,10 +179,11 @@ const buildOsmLeafletHtml = (points: CashPoint[], userLocation: [number, number]
       bounds.push([userLoc[1], userLoc[0]]);
     }
     pts.forEach((pt) => {
-      const cls = pt.id === ${JSON.stringify(nearestId)} ? 'pin nearest' : 'pin';
-      const size = pt.id === ${JSON.stringify(nearestId)} ? 32 : 26;
-      const icon = L.divIcon({ className: '', html: '<div class="' + cls + '"></div>', iconSize: [size, size], iconAnchor: [size / 2, size] });
-      L.marker([pt.coords[1], pt.coords[0]], { icon }).addTo(map).bindPopup('<b>' + pt.title + '</b><br>' + pt.address);
+      const isNearest = pt.id === nearestId;
+      const size = isNearest ? 38 : 34;
+      const icon = L.divIcon({ className: '', html: pinHtml(pt, isNearest), iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+      const verifiedHtml = pt.verifiedToday ? '<br><span style="color:#148F2C;font-weight:700">✓ Терминал проверен</span>' : '';
+      L.marker([pt.coords[1], pt.coords[0]], { icon }).addTo(map).bindPopup('<b>' + escapeHtml(pt.title) + '</b><br>' + escapeHtml(pt.address) + verifiedHtml);
       bounds.push([pt.coords[1], pt.coords[0]]);
     });
     if (bounds.length > 1) {
@@ -148,11 +194,18 @@ const buildOsmLeafletHtml = (points: CashPoint[], userLocation: [number, number]
 </html>`;
 
 export default function MapScreen() {
+  const { stats, refreshStats } = useSession();
   const [rawPoints, setRawPoints] = useState<CashPoint[]>(FALLBACK_POINTS);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Category>('all');
   const [locationPermission, setLocationPermission] = useState(false);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshStats();
+    }, [refreshStats])
+  );
 
   useEffect(() => {
     let active = true;
@@ -214,20 +267,59 @@ export default function MapScreen() {
     [points, userLocation, nearest]
   );
 
+  const renderCashpointCard = (item: PointWithDistance, isNearestCard: boolean) => (
+    <View style={s.card}>
+      <View style={s.cardRow}>
+        <CategoryIcon category={item.category} size={44} />
+        <View style={{ flex: 1 }}>
+          <View style={s.titleRow}>
+            <Text style={s.cardTitle} numberOfLines={1}>{item.title}</Text>
+            <View style={s.distanceChip}>
+              <Text style={s.distanceChipText}>{formatDistance(item.distanceM)}</Text>
+            </View>
+          </View>
+          <Text style={s.cardSub} numberOfLines={1}>
+            {CATEGORY_LABELS[item.category]} · {item.address}
+          </Text>
+          {(isNearestCard || item.verifiedToday) && (
+            <View style={s.badgesLine}>
+              {isNearestCard && (
+                <View style={s.nearestPill}>
+                  <Text style={s.nearestPillText}>Ближайшая</Text>
+                </View>
+              )}
+              {item.verifiedToday && (
+                <View style={s.verifiedBadge}>
+                  <Text style={s.verifiedText}>✓ Проверено</Text>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+      </View>
+      <ButtonLink
+        title="Маршрут в 2ГИС"
+        variant={isNearestCard ? 'primary' : 'outline'}
+        onPress={() => openIn2Gis([item.coords[0], item.coords[1]])}
+      />
+    </View>
+  );
+
   return (
     <ThemedView style={s.container}>
       <GradientCard />
       <SafeAreaView style={s.safe}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scroll}>
+          <TopBar balance={stats.balance} pendingBonuses={stats.pendingBonuses} />
           <Text style={s.h1}>Карта касс</Text>
-          <Text style={s.sub}>Кассы с оплатой улыбкой рядом с вами</Text>
+          <Text style={s.sub}>Найдите, где можно оплатить улыбкой.</Text>
 
           <View style={s.search}>
             <Image source={require('@/assets/icons/svgs/search.svg')} style={{ width: 20, height: 20, marginRight: 8 }} />
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Поиск по названию или адресу"
+              placeholder="Магазин, кофейня или аптека"
               placeholderTextColor="#7D8D87"
               style={s.input}
             />
@@ -242,7 +334,7 @@ export default function MapScreen() {
                   style={[s.chip, active && s.chipActive]}
                   onPress={() => setFilter(active ? 'all' : f.id)}
                 >
-                  <Text style={[s.chipText, active && s.chipTextActive]}>{f.label}</Text>
+                  <Text style={[s.chipText, active && s.chipTextActive]} numberOfLines={1}>{f.label}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -272,29 +364,7 @@ export default function MapScreen() {
 
           {nearest && (
             <FadeInItem delay={60}>
-              <View style={[s.card, s.nearestCard]}>
-                <View style={s.cardRow}>
-                  <View style={s.iconBox}>
-                    <Image source={require('@/assets/icons/svgs/map.svg')} style={s.icon} contentFit="contain" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={s.badgesLine}>
-                      <View style={s.nearestPill}>
-                        <Text style={s.nearestPillText}>Ближайшая · {formatDistance(nearest.distanceM)}</Text>
-                      </View>
-                      {nearest.verifiedToday && (
-                        <View style={s.verifiedBadge}>
-                          <Image source={require('@/assets/icons/svgs/shield.svg')} style={s.shieldIcon} contentFit="contain" />
-                          <Text style={s.verifiedText}>Проверено</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={s.cardTitle}>{nearest.title}</Text>
-                    <Text style={s.cardSub}>{nearest.address}</Text>
-                  </View>
-                </View>
-                <ButtonLink title="Маршрут в 2ГИС" onPress={() => openIn2Gis([nearest.coords[0], nearest.coords[1]])} />
-              </View>
+              {renderCashpointCard(nearest, true)}
             </FadeInItem>
           )}
 
@@ -304,30 +374,13 @@ export default function MapScreen() {
             </Text>
           )}
 
-          {points.map((item, idx) => (
-            <FadeInItem key={item.id} delay={80 + idx * 35}>
-              <View style={s.card}>
-                <View style={s.cardRow}>
-                  <View style={s.iconBox}>
-                    <Image source={require('@/assets/icons/svgs/map.svg')} style={s.icon} contentFit="contain" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={s.titleRow}>
-                      <Text style={s.cardTitle} numberOfLines={1}>{item.title}</Text>
-                      {item.verifiedToday && (
-                        <View style={s.verifiedBadge}>
-                          <Image source={require('@/assets/icons/svgs/shield.svg')} style={s.shieldIcon} contentFit="contain" />
-                          <Text style={s.verifiedText}>Проверено</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={s.cardSub}>{item.address} · {formatDistance(item.distanceM)}</Text>
-                  </View>
-                </View>
-                <ButtonLink title="Маршрут в 2ГИС" variant="outline" onPress={() => openIn2Gis([item.coords[0], item.coords[1]])} />
-              </View>
-            </FadeInItem>
-          ))}
+          {points
+            .filter((p) => p.id !== nearest?.id)
+            .map((item, idx) => (
+              <FadeInItem key={item.id} delay={80 + idx * 35}>
+                {renderCashpointCard(item, false)}
+              </FadeInItem>
+            ))}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -337,35 +390,69 @@ export default function MapScreen() {
 const dark = '#102B25';
 const green = '#148F2C';
 
+const cardShadow = {
+  backgroundColor: '#FFFFFF',
+  borderRadius: 24,
+  shadowColor: '#0F2A22',
+  shadowOpacity: 0.05,
+  shadowRadius: 12,
+  shadowOffset: { width: 0, height: 4 },
+  elevation: 2,
+};
+
 const s = StyleSheet.create({
-  container: { flex: 1 },
-  safe: { flex: 1 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 24 },
-  h1: { fontFamily: 'OpenSans_700Bold', fontSize: 24, color: '#000000', marginTop: 12 },
-  sub: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#506761', marginTop: 2, marginBottom: 12 },
-  search: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 14, height: 48, marginBottom: 12 },
+  container: { flex: 1, backgroundColor: '#F3F3F3' },
+  safe: { flex: 1, zIndex: 1 },
+  scroll: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 100 },
+  h1: { fontFamily: 'OpenSans_700Bold', fontSize: 30, color: '#000000', marginTop: 0 },
+  sub: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#38534A', marginTop: 2, marginBottom: 10 },
+  search: {
+    ...cardShadow,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    height: 46,
+    marginBottom: 10,
+  },
   input: { flex: 1, fontFamily: 'OpenSans_400Regular', fontSize: 15, color: dark },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-  chip: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 12, paddingVertical: 8 },
-  chipActive: { backgroundColor: '#DCFCE7', borderColor: green },
-  chipText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark },
+  filters: { flexDirection: 'row', flexWrap: 'nowrap', gap: 6, marginBottom: 12 },
+  chip: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    flexShrink: 1,
+    alignItems: 'center',
+    shadowColor: '#0F2A22',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  chipActive: { backgroundColor: '#DCFCE7' },
+  chipText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark },
   chipTextActive: { color: green },
 
-  mapBox: { height: 260, borderRadius: 20, overflow: 'hidden', backgroundColor: '#E6ECE8', borderWidth: 1, borderColor: '#E5E7EB', marginBottom: 16 },
+  mapBox: {
+    ...cardShadow,
+    height: 225,
+    overflow: 'hidden',
+    backgroundColor: '#E6ECE8',
+    marginBottom: 12,
+  },
 
   hint: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#506761', marginBottom: 12 },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', padding: 16, marginBottom: 12 },
-  nearestCard: { borderColor: '#148F2C' },
+  card: { ...cardShadow, padding: 16, marginBottom: 12 },
   cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  iconBox: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },
-  icon: { width: 20, height: 20 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  badgesLine: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 4 },
+  distanceChip: { backgroundColor: '#F1F5F9', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  distanceChipText: { fontFamily: 'OpenSans_700Bold', fontSize: 11, color: '#38534A' },
+  badgesLine: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   nearestPill: { backgroundColor: '#FEF3C7', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
   nearestPillText: { fontFamily: 'OpenSans_700Bold', fontSize: 11, color: '#92400E' },
-  verifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E6F3DC', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
-  shieldIcon: { width: 12, height: 12 },
+  verifiedBadge: { backgroundColor: '#E6F4EA', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
   verifiedText: { fontFamily: 'OpenSans_700Bold', fontSize: 11, color: green },
-  cardTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 17, color: '#000000', flexShrink: 1 },
+  cardTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 17, color: '#000000', flex: 1 },
   cardSub: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#506761', marginTop: 2 },
 });

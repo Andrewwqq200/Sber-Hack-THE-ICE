@@ -65,17 +65,35 @@ class Trial(BaseModel):
     description: str
     progress: int
     target: int
-    bonus: int
+    bonus: int = 0
     done: bool
     claimed: bool
+    couponShop: str = ""
+    couponDiscount: str = ""
+    couponCode: str = ""
+    couponTerms: str = ""
+    partnerKey: str = ""
+
+
+class Coupon(BaseModel):
+    id: str
+    code: str
+    shop: str
+    discount: str
+    terms: str
+    partnerKey: str
+    unlocked: bool
+    sourceTitle: str
 
 
 class StreakReward(BaseModel):
     days: int
     progress: int
-    bonus: int
+    bonus: int = 0
     done: bool
     claimed: bool
+    multiplier: int = 1
+    chancePercent: str = "0,50%"
 
 
 class Reward(BaseModel):
@@ -108,6 +126,7 @@ class Dashboard(BaseModel):
     trials: list[Trial]
     streakRewards: list[StreakReward]
     rewards: list[Reward]
+    coupons: list[Coupon] = Field(default_factory=list)
     balance: int
     history: list[Payment]
     achievements: list[Achievement]

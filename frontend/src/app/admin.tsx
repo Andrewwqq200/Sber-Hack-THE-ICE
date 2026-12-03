@@ -43,6 +43,7 @@ import {
 } from '@/api/home';
 import { ThemedView } from '@/components/themed-view';
 import { showInAppToast } from '@/components/Motion';
+import { BackButton } from '@/components/ui/BackButton';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import { useSession } from '@/services/session';
@@ -52,7 +53,7 @@ type AdminTab = 'analytics' | 'draw' | 'users' | 'cashpoints' | 'config';
 const TABS: { id: AdminTab; label: string }[] = [
   { id: 'analytics', label: 'Аналитика' },
   { id: 'draw', label: 'Розыгрыш' },
-  { id: 'users', label: 'Пользователи' },
+  { id: 'users', label: 'Люди' },
   { id: 'cashpoints', label: 'Кассы' },
   { id: 'config', label: 'Настройки' },
 ];
@@ -152,7 +153,7 @@ export default function AdminScreen() {
   // Notify form
   const [notifyUserId, setNotifyUserId] = useState<string>('');
   const [notifyTitle, setNotifyTitle] = useState('Персональное предложение СберУлыбки');
-  const [notifyBody, setNotifyBody] = useState('Оплатите сегодня улыбкой от 150 ₽ — удержите серию и удвойте шанс!');
+  const [notifyBody, setNotifyBody] = useState('Оплатите сегодня улыбкой от 150 ₽ — удержите серию и повысьте шанс в Счастливом чеке!');
 
   // Create cashpoint form
   const [cpTitle, setCpTitle] = useState('');
@@ -274,12 +275,7 @@ export default function AdminScreen() {
       <GradientCard />
       <SafeAreaView style={styles.safe}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-          <ButtonLink
-            title="‹ Назад"
-            variant="outline"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            style={{ alignSelf: 'flex-start', marginTop: 0 }}
-          />
+          <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
           <Text style={styles.title}>Админ-панель</Text>
           <Text style={styles.subtitle}>Аналитика кейса, розыгрыш Счастливого чека, возвраты и терминал</Text>
 
@@ -292,7 +288,9 @@ export default function AdminScreen() {
                   style={[styles.tabChip, active && styles.tabChipActive]}
                   onPress={() => setTab(t.id)}
                 >
-                  <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>{t.label}</Text>
+                  <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>
+                    {t.label}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
@@ -650,9 +648,9 @@ export default function AdminScreen() {
                           body: 'Сделайте 1 оплату улыбкой сегодня от 150 ₽, чтобы не прервать серию и получить бонусы.',
                         },
                         {
-                          label: 'Бонус за активность',
+                          label: 'Купон за испытание',
                           title: 'До награды остался шаг',
-                          body: 'Загляните в испытания недели — за выполнение ждёт +150 Спасибо и шанс ×3.',
+                          body: 'Загляните в испытания недели — за выполнение ждут купоны партнёров и +50 очков лиги.',
                         },
                       ].map((preset) => (
                         <TouchableOpacity
@@ -842,24 +840,24 @@ export default function AdminScreen() {
               {/* TAB 5: НАСТРОЙКИ */}
               {tab === 'config' && (
                 <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Награды за серию и испытания</Text>
+                  <Text style={styles.sectionTitle}>Параметры серии, испытаний и чека</Text>
                   <View style={styles.gridRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>3 дня (Спасибо)</Text>
+                      <Text style={styles.inputLabel}>3 дня (бонус)</Text>
                       <TextInput style={styles.input} keyboardType="numeric" value={cfg3} onChangeText={setCfg3} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>10 дней (Спасибо)</Text>
+                      <Text style={styles.inputLabel}>10 дней (бонус)</Text>
                       <TextInput style={styles.input} keyboardType="numeric" value={cfg10} onChangeText={setCfg10} />
                     </View>
                   </View>
                   <View style={styles.gridRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>30 дней (Спасибо)</Text>
+                      <Text style={styles.inputLabel}>30 дней (бонус)</Text>
                       <TextInput style={styles.input} keyboardType="numeric" value={cfg30} onChangeText={setCfg30} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>100 дней (Спасибо)</Text>
+                      <Text style={styles.inputLabel}>100 дней (бонус)</Text>
                       <TextInput style={styles.input} keyboardType="numeric" value={cfg100} onChangeText={setCfg100} />
                     </View>
                   </View>
@@ -906,31 +904,52 @@ export default function AdminScreen() {
 const dark = '#102B25';
 const green = '#148F2C';
 
+const cardShadow = {
+  backgroundColor: '#FFFFFF',
+  borderRadius: 24,
+  shadowColor: '#0F2A22',
+  shadowOpacity: 0.05,
+  shadowRadius: 12,
+  shadowOffset: { width: 0, height: 4 },
+  elevation: 2,
+};
+
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  safe: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40, gap: 12 },
-  title: { fontFamily: 'OpenSans_700Bold', fontSize: 26, color: dark },
+  page: { flex: 1, backgroundColor: '#F3F3F3' },
+  safe: { flex: 1, zIndex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40, gap: 12 },
+  title: { fontFamily: 'OpenSans_700Bold', fontSize: 30, color: '#000000' },
   subtitle: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#506761', marginTop: -6 },
   muted: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#506761' },
 
   tabsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
-  tabChip: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 9 },
-  tabChipActive: { backgroundColor: '#DCFCE7', borderColor: green },
+  tabChip: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    alignItems: 'center',
+    shadowColor: '#0F2A22',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  tabChipActive: { backgroundColor: '#DCFCE7' },
   tabChipText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark },
   tabChipTextActive: { color: green },
 
-  banner: { backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: green, borderRadius: 14, padding: 12 },
+  banner: { backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: green, borderRadius: 16, padding: 12 },
   bannerText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark },
 
   gridRow: { flexDirection: 'row', gap: 10 },
-  kpiCard: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, borderWidth: 1, borderColor: '#E5E7EB' },
+  kpiCard: { ...cardShadow, flex: 1, padding: 16 },
   kpiValue: { fontFamily: 'OpenSans_700Bold', fontSize: 22, color: green },
   kpiLabel: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark, marginTop: 2 },
   kpiHint: { fontFamily: 'OpenSans_400Regular', fontSize: 11, color: '#64748B', marginTop: 2 },
 
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#E5E7EB' },
-  subCard: { backgroundColor: '#F8FAFC', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: '#E5E7EB', marginTop: 10 },
+  card: { ...cardShadow, padding: 18 },
+  subCard: { backgroundColor: '#F8FAFC', borderRadius: 16, padding: 12, marginTop: 10 },
   sectionTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 18, color: dark, marginBottom: 4 },
 
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

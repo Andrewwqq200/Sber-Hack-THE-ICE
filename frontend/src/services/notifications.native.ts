@@ -13,7 +13,7 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function showSystemNotice(notice: PaymentNotice) {
+export async function showSystemNotice(notice: PaymentNotice & { kind?: string }) {
   showInAppToast(notice);
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(channel, {

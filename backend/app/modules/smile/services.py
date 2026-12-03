@@ -7,6 +7,7 @@ from app.modules.smile.accounts import initials
 from app.modules.smile.schemas import (
     Achievement,
     CashPoint,
+    Coupon,
     Dashboard,
     InboxNotification,
     League,
@@ -51,6 +52,36 @@ STREAK_SPECS = [
     (30, "streak_30", 100),
     (100, "streak_100", 1000),
 ]
+# дней подряд: (множитель шанса «Счастливого чека», шанс в процентах)
+STREAK_TIERS = [(3, 2, "1,00%"), (10, 3, "1,50%"), (30, 4, "2,00%"), (100, 5, "2,50%")]
+# Купоны партнёров за испытания вместо бонусов Спасибо
+TRIAL_COUPONS = {
+    "share": {
+        "id": "share",
+        "shop": "Купер",
+        "discount": "−20%",
+        "code": "KUPER-SMILE20",
+        "terms": "От 1\u00A0000\u00A0₽",
+        "partnerKey": "kuper",
+    },
+    "five-smiles": {
+        "id": "five-smiles",
+        "shop": "Яндекс Еда",
+        "discount": "−15%",
+        "code": "EDA-SMILE15",
+        "terms": "От 800\u00A0₽",
+        "partnerKey": "yandexeda",
+    },
+}
+WEEKLY_COUPON = {
+    "id": "weekly-all",
+    "shop": "Okko",
+    "discount": "Подписка 30 дней",
+    "code": "OKKO-SMILE30",
+    "terms": "За все испытания недели",
+    "partnerKey": "okko",
+}
+WEEKLY_COUPON_SOURCE = "Все испытания недели"
 LEAGUE_REWARD_TIERS = [
     (1, 1, 2000),
     (2, 2, 1200),
@@ -120,41 +151,68 @@ def achievements(rows, claims):
     ]
 
 
+def streak_multiplier(streak: int) -> int:
+    for days, multiplier, _ in reversed(STREAK_TIERS):
+        if streak >= days:
+            return multiplier
+    return 1
+
+
 def trials(total, smiles, qualified, claimed, config=None):
-    cfg = config or {}
     share_target = max(5, -(-7 * total // 10))
     progress = {"share": (smiles, share_target), "five-smiles": (qualified, 5)}
     result = []
-    for key, (title, description, cfg_key, default_bonus) in TRIALS.items():
+    for key, (title, description, _cfg_key, _default_bonus) in TRIALS.items():
         value, target = progress[key]
         received = key in claimed
-        bonus = int(cfg.get(cfg_key, default_bonus))
+        coupon = TRIAL_COUPONS[key]
         result.append(
             Trial(
                 id=key,
                 title=title,
                 description=description,
-                bonus=bonus,
+                bonus=0,
                 target=target,
                 progress=min(value, target),
                 done=received or value >= target,
                 claimed=received,
+                couponShop=coupon["shop"],
+                couponDiscount=coupon["discount"],
+                couponCode=coupon["code"],
+                couponTerms=coupon["terms"],
+                partnerKey=coupon["partnerKey"],
             )
         )
     return result
 
 
+def coupons(claimed_trials, challenge_claimed):
+    result = []
+    for key, (title, *_rest) in TRIALS.items():
+        coupon = TRIAL_COUPONS[key]
+        result.append(
+            Coupon(
+                **coupon,
+                unlocked=key in claimed_trials,
+                sourceTitle=f"Испытание «{title}»",
+            )
+        )
+    result.append(Coupon(**WEEKLY_COUPON, unlocked=bool(challenge_claimed), sourceTitle=WEEKLY_COUPON_SOURCE))
+    return result
+
+
 def streak_rewards(current, best, claimed, config=None):
-    cfg = config or {}
     return [
         StreakReward(
             days=days,
-            bonus=int(cfg.get(cfg_key, default_bonus)),
+            bonus=0,
+            multiplier=multiplier,
+            chancePercent=chance,
             done=best >= days,
             claimed=days in claimed,
             progress=days if best >= days else current,
         )
-        for days, cfg_key, default_bonus in STREAK_SPECS
+        for days, multiplier, chance in STREAK_TIERS
     ]
 
 
@@ -167,6 +225,7 @@ def reward_history(trial_rows, streak_rows, ledger_rows=None):
             claimedAt=as_dt(row["claimed_at"]),
         )
         for row in trial_rows
+        if int(row["bonus"]) != 0
     ]
     rewards += [
         Reward(
@@ -176,6 +235,7 @@ def reward_history(trial_rows, streak_rows, ledger_rows=None):
             claimedAt=as_dt(row["claimed_at"]),
         )
         for row in streak_rows
+        if int(row["bonus"]) != 0
     ]
     for row in ledger_rows or []:
         if row["status"] in ("credited", "refunded") and (int(row["amount"]) != 0 or row["status"] == "refunded"):
@@ -229,7 +289,7 @@ async def dashboard(db, account_id, now=None):
     wk = week_key(now)
     claimed_trials = {row["trial"] for row in rewards if as_date(row["week_start"]) == wk}
     claimed = await repository.claimed_this_week(db, account_id, wk)
-    multiplier = 3 if claimed else (2 if streak_length(qualifying_days, today) >= 3 else 1)
+    multiplier = streak_multiplier(streak)
 
     total_balance = max(
         0,
@@ -264,6 +324,7 @@ async def dashboard(db, account_id, now=None):
         trials=trials(len(week), len(smiling), len(eligible), claimed_trials, cfg),
         streakRewards=streak_rewards(streak, best_streak(days), {int(row["days"]) for row in streak_claims}, cfg),
         rewards=reward_history(rewards, streak_claims, ledger_rows),
+        coupons=coupons(claimed_trials, claimed),
         balance=total_balance,
         history=[
             Payment(
@@ -305,12 +366,12 @@ def payment_notification(operation_id, method):
         return Notification(
             id=operation_id,
             title="Оплата улыбкой прошла",
-            body="250 ₽ · Кофейня «Север». Оплата учтена в прогрессе.",
+            body="250 ₽ · Кофейня «Север». Серия и прогресс обновлены.",
         )
     return Notification(
         id=operation_id,
-        title="На этой кассе можно улыбкой",
-        body="250 ₽ оплачено картой. В следующий раз попробуйте улыбкой. За эту оплату очки не начислены.",
+        title="Здесь можно улыбкой",
+        body="Картой 250 ₽. В следующий раз — улыбкой: быстрее и с шансом на приз.",
     )
 
 

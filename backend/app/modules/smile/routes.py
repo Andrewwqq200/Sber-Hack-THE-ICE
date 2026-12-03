@@ -45,8 +45,15 @@ async def claim(trial_id: str, account=Depends(get_account)):
         if not trial.done:
             raise HTTPException(409, "Условия испытания ещё не выполнены")
         week = services.week_key(now)
-        await repository.save_trial_reward(db, account_id, week, trial.id, trial.bonus)
-        # За все испытания недели включается шанс ×3 и начисляются очки лиги.
+        await repository.save_trial_reward(db, account_id, week, trial.id, 0)
+        await repository.add_notification(
+            db,
+            account_id,
+            kind="coupon",
+            title=f"Купон {trial.couponShop} {trial.couponDiscount}",
+            body=f"Код {trial.couponCode} — в разделе «Бонусы».",
+        )
+        # За все испытания недели открывается купон Okko и начисляются очки лиги.
         if all(item.claimed for item in result.trials if item.id != trial.id):
             await repository.claim_challenge(db, account_id, week)
         return await services.dashboard(db, account_id, now)
@@ -65,7 +72,7 @@ async def claim_streak(days: int, account=Depends(get_account)):
             return result
         if not reward.done:
             raise HTTPException(409, "Серия ещё не набрана")
-        await repository.save_streak_reward(db, account_id, days, reward.bonus)
+        await repository.save_streak_reward(db, account_id, days, 0)
         return await services.dashboard(db, account_id)
 
 

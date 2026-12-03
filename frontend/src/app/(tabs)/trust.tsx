@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,9 +10,12 @@ import { FadeInItem } from '@/components/Motion';
 import { ThemedView } from '@/components/themed-view';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard';
+import { TopBar } from '@/components/ui/TopBar';
 import { useDemoData } from '@/hooks/use-demo-data';
+import { useSession } from '@/services/session';
 
 const LIMITS = [500, 1000, 2500, 5000] as const;
+const formatLimit = (val: number) => val.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 const questions: InfoItem[] = [
   {
@@ -33,17 +36,22 @@ const questions: InfoItem[] = [
   {
     title: 'Когда придут бонусы?',
     icon: require('@/assets/icons/svgs/gift.svg'),
-    body: 'Награды за серию и испытания начисляются сразу после подтверждения, а бонусы «Счастливого чека» — после 14-дневного холда.',
+    body: 'Купоны партнёров за испытания открываются сразу после выполнения задания, серия оплат повышает шанс в «Счастливом чеке» до ×5, а призы «Счастливого чека» зачисляются после 14-дневного холда.',
   },
 ];
 
 export default function TrustScreen() {
+  const { syncFromDashboard } = useSession();
   const { data, reload } = useDemoData(loadHome);
   const [detail, setDetail] = useState<{ title: string; body: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const limit = data?.trust.noPinLimit ?? 1000;
-  const paused = data?.trust.smilePaused ?? false;
+  useEffect(() => {
+    if (data) syncFromDashboard(data);
+  }, [data, syncFromDashboard]);
+
+  const limit = data?.trust?.noPinLimit ?? 1000;
+  const paused = data?.trust?.smilePaused ?? false;
 
   async function cycleLimit() {
     if (saving) return;
@@ -71,18 +79,20 @@ export default function TrustScreen() {
   return (
     <ThemedView style={styles.page}>
       <GradientCard />
-      <SafeAreaView style={styles.page}>
+      <SafeAreaView style={styles.safeArea}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          <TopBar balance={data?.balance} pendingBonuses={data?.pendingBonuses} />
           <Text style={styles.title}>Доверие</Text>
 
           {/* Первая оплата улыбкой */}
           <FadeInItem delay={0}>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Первая оплата улыбкой</Text>
               <View style={styles.badge}>
                 <Image source={require('@/assets/icons/svgs/clock.svg')} style={styles.badgeIcon} contentFit="contain" />
                 <Text style={styles.badgeText}>Около минуты</Text>
               </View>
+              <Text style={styles.cardTitle}>Первая оплата улыбкой</Text>
+              <Text style={styles.cardDesc}>Три простых шага и уверенность на кассе с первой покупки.</Text>
               <ButtonLink
                 title="Открыть памятку"
                 onPress={() =>
@@ -109,9 +119,9 @@ export default function TrustScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>Лимит без кода улыбки</Text>
-                  <Text style={styles.muted}>Сейчас до {limit.toLocaleString('ru-RU')} ₽ · нажмите для смены</Text>
+                  <Text style={styles.muted}>Сейчас до {formatLimit(limit)} ₽ · нажмите для смены</Text>
                 </View>
-                <Text style={styles.limitChip}>{limit} ₽</Text>
+                <Text style={styles.limitChip}>{formatLimit(limit)} ₽</Text>
               </TouchableOpacity>
 
               <View style={[styles.controlRow, styles.divider]}>
@@ -147,33 +157,44 @@ export default function TrustScreen() {
 const fontBold = 'OpenSans_700Bold';
 const fontRegular = 'OpenSans_400Regular';
 
+const cardShadow = {
+  backgroundColor: '#FFFFFF',
+  borderRadius: 24,
+  shadowColor: '#0F2A22',
+  shadowOpacity: 0.05,
+  shadowRadius: 12,
+  shadowOffset: { width: 0, height: 4 },
+  elevation: 2,
+};
+
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
-  title: { fontFamily: fontBold, fontSize: 24, color: '#000000', marginBottom: 12 },
-  section: { fontFamily: fontBold, fontSize: 21, color: '#000000', marginTop: 16, marginBottom: 12 },
+  page: { flex: 1, backgroundColor: '#F3F3F3' },
+  safeArea: { flex: 1, zIndex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 100 },
+  title: { fontFamily: fontBold, fontSize: 30, color: '#000000', marginBottom: 12 },
+  section: { fontFamily: fontBold, fontSize: 21, color: '#000000', marginTop: 18, marginBottom: 12 },
   muted: { fontFamily: fontRegular, fontSize: 13, color: '#506761' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', padding: 16 },
-  cardTitle: { fontFamily: fontBold, fontSize: 18, color: '#000000' },
+  card: { ...cardShadow, padding: 18 },
+  cardTitle: { fontFamily: fontBold, fontSize: 20, color: '#000000', marginTop: 8 },
+  cardDesc: { fontFamily: fontRegular, fontSize: 14, color: '#506761', marginTop: 4, lineHeight: 20 },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    gap: 4,
-    marginTop: 10,
-    backgroundColor: '#E6F3DC',
+    gap: 5,
+    backgroundColor: '#E6F4EA',
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   badgeIcon: { width: 14, height: 14 },
-  badgeText: { fontFamily: fontBold, fontSize: 12, color: '#000000' },
+  badgeText: { fontFamily: fontBold, fontSize: 12, color: '#102B25' },
 
-  listCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', overflow: 'hidden' },
-  controlRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  listCard: { ...cardShadow, overflow: 'hidden' },
+  controlRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   divider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   iconBox: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },
   icon: { width: 20, height: 20 },
   rowTitle: { fontFamily: fontBold, fontSize: 15, color: '#000000' },
-  limitChip: { fontFamily: fontBold, fontSize: 13, color: '#148F2C', backgroundColor: '#E6F3DC', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  limitChip: { fontFamily: fontBold, fontSize: 13, color: '#148F2C', backgroundColor: '#E6F4EA', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
 });
