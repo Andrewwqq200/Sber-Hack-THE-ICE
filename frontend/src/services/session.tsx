@@ -11,7 +11,7 @@ import {
 import { clearToken, readToken, saveToken } from './session-storage';
 
 export type TopBarStats = {
-  bonusBalance: number;
+  balance: number;
   pendingBonuses: number;
   multiplier: number;
   streak: number;
@@ -20,7 +20,7 @@ export type TopBarStats = {
 };
 
 const DEFAULT_STATS: TopBarStats = {
-  bonusBalance: 0,
+  balance: 0,
   pendingBonuses: 0,
   multiplier: 1,
   streak: 0,
@@ -46,14 +46,14 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [stats, setStats] = useState<TopBarStats>(DEFAULT_STATS);
 
   const syncFromDashboard = useCallback((d: Dashboard) => {
-    const hasStreakClaim = d.streakMilestones?.some(m => m.canClaim) ?? false;
-    const hasAchClaim = d.achievements?.some(a => a.unlocked && !a.claimed) ?? false;
+    const hasTrialClaim = d.trials?.some(t => t.done && !t.claimed) ?? false;
+    const hasStreakClaim = d.streakRewards?.some(s => s.done && !s.claimed) ?? false;
     setStats({
-      bonusBalance: d.bonusBalance ?? 0,
+      balance: d.balance ?? 0,
       pendingBonuses: d.pendingBonuses ?? 0,
       multiplier: d.multiplier ?? 1,
       streak: d.streak ?? 0,
-      hasClaimableReward: d.canClaim || hasStreakClaim || hasAchClaim,
+      hasClaimableReward: hasTrialClaim || hasStreakClaim,
       isAdmin: !!d.isAdmin,
     });
   }, []);

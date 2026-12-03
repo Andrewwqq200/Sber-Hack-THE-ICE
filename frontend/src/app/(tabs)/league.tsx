@@ -5,23 +5,26 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 
-import { formatBonuses, loadLeague, type Profile } from '@/api/home';
+import { loadLeague, type Profile } from '@/api/home';
+import { getLeagueReward, LEAGUE_REWARD_DESCRIPTION } from '@/constants/league-rewards';
 import { useDemoData } from '@/hooks/use-demo-data';
 import { ThemedView } from '@/components/themed-view';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import { TopBar } from '@/components/TopBar';
-import { AnimatedSegmentTabs, GlowingAvatar, ShimmerCard, hapticTap } from '@/components/AnimatedPrimitives';
+import {
+  AnimatedSegmentTabs,
+  GlowingAvatar,
+  ShimmerCard,
+  SpasiboPill,
+  hapticTap,
+} from '@/components/AnimatedPrimitives';
 import { Avatar } from '@/components/demo-ui';
 import { ButtonLink } from '@/components/ui/button/Button';
 
 type LeagueTab = 'top' | 'accounts';
 
 const FAQ_ITEMS = [
-  {
-    id: 'prize',
-    question: 'Как делится призовой фонд?',
-    answer: '1-е место — 50% фонда, 2-е — 30%, 3-е — 20%. Дополнительно Топ-10 получают +50 Спасибо.',
-  },
+  { id: 'prize', question: 'Как делится призовой фонд?', answer: LEAGUE_REWARD_DESCRIPTION },
   {
     id: 'season',
     question: 'Как устроен сезон?',
@@ -44,10 +47,8 @@ export default function LeagueScreen() {
   const accounts = ranking?.members.filter((person) => person.isAccount) ?? [];
   const meInLeaders = me ? leaders.some((p) => p.id === me.id) : true;
 
-  const toggleFaq = (id: string) => {
-    hapticTap('light');
-    setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  const rewardFor = (person: Profile) =>
+    person.expectedReward > 0 ? person.expectedReward : getLeagueReward(person.rank, person.points);
 
   return (
     <ThemedView style={styles.container}>
@@ -67,35 +68,38 @@ export default function LeagueScreen() {
             <>
               {/* Личный рейтинг */}
               <Animated.View entering={FadeInDown.duration(240)} style={styles.mainContainer}>
-                <View style={styles.badge}>
-                  <Image source={require('@/assets/icons/svgs/cup.svg')} style={{ width: 14, height: 14 }} contentFit="contain" />
-                  <Text style={styles.badgeText}>Личный рейтинг</Text>
+                <View style={styles.topHeaderRow}>
+                  <View style={styles.badge}>
+                    <Image source={require('@/assets/icons/svgs/cup.svg')} style={{ width: 14, height: 14 }} contentFit="contain" />
+                    <Text style={styles.badgeText}>Личный рейтинг</Text>
+                  </View>
+                  {me && rewardFor(me) > 0 && <SpasiboPill bonus={rewardFor(me)} />}
                 </View>
 
                 <Text style={styles.rankBig}>{me ? `${me.rank}-е место` : 'Личный рейтинг'}</Text>
                 <Text style={styles.subText}>
                   {me ? `${me.points} очков среди ${ranking?.size} участников` : error || 'Загружаем…'}
                 </Text>
-                {me?.expectedRewardLabel ? (
-                  <View style={styles.myRewardBanner}>
-                    <Text style={styles.myRewardText}>Ожидаемая награда: {me.expectedRewardLabel}</Text>
-                  </View>
+                {me && rewardFor(me) > 0 ? (
+                  <Text style={styles.myRewardText}>
+                    Ожидаемая награда в конце сезона: +{rewardFor(me).toLocaleString('ru-RU')} Спасибо
+                  </Text>
                 ) : (
-                  <Text style={styles.hintToTop}>Войдите в Топ-10, чтобы получить до {formatBonuses(ranking?.topRewards?.[0] ?? 125000)} Спасибо</Text>
+                  <Text style={styles.hintToTop}>Совершите оплату улыбкой от 150 ₽, чтобы войти в призовую зону</Text>
                 )}
 
                 {!!error && <ButtonLink title="Повторить" onPress={reload} />}
 
                 <View style={styles.chipsRow}>
                   <View style={styles.metaChip}>
-                    <Image source={require('@/assets/icons/svgs/gift.svg')} style={{ width: 13, height: 13 }} contentFit="contain" />
-                    <Text style={styles.metaChipText}>Фонд {formatBonuses(ranking?.prizePool ?? 250000)} Спасибо</Text>
-                  </View>
-                  <View style={styles.metaChip}>
                     <Image source={require('@/assets/icons/svgs/clock.svg')} style={{ width: 13, height: 13 }} contentFit="contain" />
                     <Text style={styles.metaChipText}>
                       {ranking ? 'До ' + new Date(ranking.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : '14 дней'}
                     </Text>
+                  </View>
+                  <View style={styles.metaChip}>
+                    <Image source={require('@/assets/icons/svgs/calendar.svg')} style={{ width: 13, height: 13 }} contentFit="contain" />
+                    <Text style={styles.metaChipText}>Сезон 14 дней</Text>
                   </View>
                 </View>
               </Animated.View>
@@ -112,6 +116,7 @@ export default function LeagueScreen() {
                     [1, 0, 2].map((index, column) => {
                       const person = ranking.members[index];
                       if (!person) return null;
+                      const rw = rewardFor(person);
                       return (
                         <TouchableOpacity
                           key={person.id}
@@ -126,9 +131,9 @@ export default function LeagueScreen() {
                           <Text style={styles.podiumRank}>{person.rank}</Text>
                           <Text style={styles.podiumName} numberOfLines={1}>{person.name}</Text>
                           <Text style={styles.podiumScore}>{person.points} оч.</Text>
-                          {person.expectedRewardLabel && (
-                            <View style={styles.podiumRewardPill}>
-                              <Text style={styles.podiumRewardText}>{person.expectedRewardLabel.replace(' Спасибо', '')}</Text>
+                          {rw > 0 && (
+                            <View style={{ marginTop: 4 }}>
+                              <SpasiboPill bonus={rw} />
                             </View>
                           )}
                         </TouchableOpacity>
@@ -150,32 +155,33 @@ export default function LeagueScreen() {
 
               {tab === 'top' ? (
                 <View style={styles.leaderboardCard}>
-                  {leaders.map((person, i) => (
-                    <React.Fragment key={person.id}>
-                      {i > 0 && !person.isMe && <View style={styles.separator} />}
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        onPress={opens(person)}
-                        style={person.isMe ? styles.myRow : styles.leaderRow}
-                      >
-                        <Text style={styles.leaderRank}>{person.rank}</Text>
-                        {person.isMe ? (
-                          <GlowingAvatar profile={person} size={34} multiplier={person.multiplier ?? 1} showBadge={false} />
-                        ) : (
-                          <Avatar profile={person} size={34} />
-                        )}
-                        <View style={{ flex: 1, marginLeft: 10 }}>
-                          <Text style={[styles.leaderName, person.isMe && styles.myText]} numberOfLines={1}>
-                            {person.isMe ? `Вы · ${person.name}` : person.name}
-                          </Text>
-                          {person.expectedRewardLabel && (
-                            <Text style={styles.rewardTag}>{person.expectedRewardLabel}</Text>
+                  {leaders.map((person, i) => {
+                    const rw = rewardFor(person);
+                    return (
+                      <React.Fragment key={person.id}>
+                        {i > 0 && !person.isMe && <View style={styles.separator} />}
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          onPress={opens(person)}
+                          style={person.isMe ? styles.myRow : styles.leaderRow}
+                        >
+                          <Text style={styles.leaderRank}>{person.rank}</Text>
+                          {person.isMe ? (
+                            <GlowingAvatar profile={person} size={34} multiplier={person.multiplier ?? 1} showBadge={false} />
+                          ) : (
+                            <Avatar profile={person} size={34} />
                           )}
-                        </View>
-                        <Text style={styles.leaderScore}>{person.points} оч.</Text>
-                      </TouchableOpacity>
-                    </React.Fragment>
-                  ))}
+                          <View style={{ flex: 1, marginLeft: 10 }}>
+                            <Text style={[styles.leaderName, person.isMe && styles.myText]} numberOfLines={1}>
+                              {person.isMe ? `Вы · ${person.name}` : person.name}
+                            </Text>
+                            <Text style={styles.leaderScore}>{person.points} оч.</Text>
+                          </View>
+                          {rw > 0 && <SpasiboPill bonus={rw} />}
+                        </TouchableOpacity>
+                      </React.Fragment>
+                    );
+                  })}
 
                   {me && !meInLeaders && (
                     <TouchableOpacity onPress={opens(me)} style={styles.myRow}>
@@ -183,9 +189,9 @@ export default function LeagueScreen() {
                       <GlowingAvatar profile={me} size={34} multiplier={me.multiplier ?? 1} showBadge={false} />
                       <View style={{ flex: 1, marginLeft: 10 }}>
                         <Text style={[styles.leaderName, styles.myText]} numberOfLines={1}>Вы · {me.name}</Text>
-                        {me.expectedRewardLabel && <Text style={styles.rewardTag}>{me.expectedRewardLabel}</Text>}
+                        <Text style={styles.leaderScore}>{me.points} оч.</Text>
                       </View>
-                      <Text style={styles.leaderScore}>{me.points} оч.</Text>
+                      {rewardFor(me) > 0 && <SpasiboPill bonus={rewardFor(me)} />}
                     </TouchableOpacity>
                   )}
 
@@ -199,30 +205,33 @@ export default function LeagueScreen() {
                 </View>
               ) : (
                 <View style={styles.leaderboardCard}>
-                  {accounts.map((person, i) => (
-                    <React.Fragment key={person.id}>
-                      {i > 0 && !person.isMe && <View style={styles.separator} />}
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        onPress={opens(person)}
-                        style={person.isMe ? styles.myRow : styles.leaderRow}
-                      >
-                        <Text style={styles.leaderRank}>{person.rank}</Text>
-                        {person.isMe ? (
-                          <GlowingAvatar profile={person} size={34} multiplier={person.multiplier ?? 1} showBadge={false} />
-                        ) : (
-                          <Avatar profile={person} size={34} />
-                        )}
-                        <View style={{ flex: 1, marginLeft: 10 }}>
-                          <Text style={[styles.leaderName, person.isMe && styles.myText]} numberOfLines={1}>
-                            {person.name}{person.isMe ? ' · Вы' : ''}
-                          </Text>
-                          {person.expectedRewardLabel && <Text style={styles.rewardTag}>{person.expectedRewardLabel}</Text>}
-                        </View>
-                        <Text style={styles.leaderScore}>{person.points} оч.</Text>
-                      </TouchableOpacity>
-                    </React.Fragment>
-                  ))}
+                  {accounts.map((person, i) => {
+                    const rw = rewardFor(person);
+                    return (
+                      <React.Fragment key={person.id}>
+                        {i > 0 && !person.isMe && <View style={styles.separator} />}
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          onPress={opens(person)}
+                          style={person.isMe ? styles.myRow : styles.leaderRow}
+                        >
+                          <Text style={styles.leaderRank}>{person.rank}</Text>
+                          {person.isMe ? (
+                            <GlowingAvatar profile={person} size={34} multiplier={person.multiplier ?? 1} showBadge={false} />
+                          ) : (
+                            <Avatar profile={person} size={34} />
+                          )}
+                          <View style={{ flex: 1, marginLeft: 10 }}>
+                            <Text style={[styles.leaderName, person.isMe && styles.myText]} numberOfLines={1}>
+                              {person.name}{person.isMe ? ' · Вы' : ''}
+                            </Text>
+                            <Text style={styles.leaderScore}>{person.points} оч.</Text>
+                          </View>
+                          {rw > 0 && <SpasiboPill bonus={rw} />}
+                        </TouchableOpacity>
+                      </React.Fragment>
+                    );
+                  })}
                   <ButtonLink title="Обновить рейтинг" variant="outline" onPress={reload} />
                 </View>
               )}
@@ -250,7 +259,13 @@ export default function LeagueScreen() {
                   return (
                     <View key={item.id}>
                       {idx > 0 && <View style={styles.faqDivider} />}
-                      <TouchableOpacity style={styles.faqHeader} onPress={() => toggleFaq(item.id)}>
+                      <TouchableOpacity
+                        style={styles.faqHeader}
+                        onPress={() => {
+                          hapticTap('light');
+                          setOpenIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
+                        }}
+                      >
                         <Text style={styles.faqQuestion}>{item.question}</Text>
                         <Text style={styles.faqChevron}>{isOpen ? '⌃' : '⌄'}</Text>
                       </TouchableOpacity>
@@ -287,6 +302,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E6ECE9',
   },
+  topHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -295,23 +311,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
-    alignSelf: 'flex-start',
-    marginBottom: 8,
   },
   badgeText: { color: '#14532D', fontFamily: fontBold, fontSize: 12 },
   rankBig: { fontFamily: fontBold, fontSize: 34, color: darkText },
   subText: { fontFamily: fontRegular, fontSize: 14, color: '#506761', marginTop: 2 },
-  myRewardBanner: {
-    marginTop: 10,
-    backgroundColor: '#ECFDF3',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 12,
-    alignSelf: 'flex-start',
-  },
-  myRewardText: { fontFamily: fontBold, fontSize: 13, color: greenAccent },
-  hintToTop: { fontFamily: fontSemi, fontSize: 12, color: greenAccent, marginTop: 8 },
-  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  myRewardText: { fontFamily: fontBold, fontSize: 12, color: greenAccent, marginTop: 8 },
+  hintToTop: { fontFamily: fontSemi, fontSize: 12, color: '#506761', marginTop: 8 },
+  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   metaChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -341,20 +347,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     alignItems: 'center',
   },
-  podiumSecond: { backgroundColor: '#EFF2ED', minHeight: 132, justifyContent: 'center' },
-  podiumFirst: { backgroundColor: '#FFE298', minHeight: 156, justifyContent: 'center' },
-  podiumThird: { backgroundColor: '#F8E7DB', minHeight: 120, justifyContent: 'center' },
+  podiumSecond: { backgroundColor: '#EFF2ED', minHeight: 136, justifyContent: 'center' },
+  podiumFirst: { backgroundColor: '#FFE298', minHeight: 160, justifyContent: 'center' },
+  podiumThird: { backgroundColor: '#F8E7DB', minHeight: 124, justifyContent: 'center' },
   podiumRank: { fontFamily: fontBold, fontSize: 15, color: darkText, marginTop: 4 },
   podiumName: { fontFamily: fontBold, fontSize: 13, color: darkText },
   podiumScore: { fontFamily: fontRegular, fontSize: 12, color: '#475569' },
-  podiumRewardPill: {
-    marginTop: 6,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  podiumRewardText: { fontFamily: fontBold, fontSize: 11, color: greenAccent },
 
   leaderboardCard: {
     backgroundColor: '#FFFFFF',
@@ -379,8 +377,7 @@ const styles = StyleSheet.create({
   leaderRank: { fontFamily: fontBold, fontSize: 15, color: '#14684D', width: 32 },
   leaderName: { fontFamily: fontSemi, fontSize: 15, color: darkText },
   myText: { fontFamily: fontBold, color: darkText },
-  rewardTag: { fontFamily: fontBold, fontSize: 11, color: greenAccent, marginTop: 1 },
-  leaderScore: { fontFamily: fontBold, fontSize: 14, color: '#506761' },
+  leaderScore: { fontFamily: fontRegular, fontSize: 12, color: '#506761' },
   separator: { height: 1, backgroundColor: '#F1F5F9', width: '100%' },
 
   fairPlayRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },

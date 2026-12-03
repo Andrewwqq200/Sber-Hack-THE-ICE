@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 
-import { formatBonuses, loadHome, loadProfile } from '../../api/home';
+import { loadHome, loadProfile } from '../../api/home';
 import { ButtonLink } from '../../components/ui/button/Button';
 import { GradientCard } from '../../components/ui/gradientCard/GradientCard';
 import { GlowingAvatar, ShimmerCard, hapticTap } from '../../components/AnimatedPrimitives';
@@ -25,7 +25,7 @@ export default function ProfileScreen() {
     else router.replace('/league');
   };
 
-  const unlockedAch = home?.achievements.filter((a) => a.unlocked).length ?? 0;
+  const earnedAch = home?.achievements.filter((a) => a.earned).length ?? 0;
   const totalAch = home?.achievements.length ?? 6;
   const isMe = !!person?.isMe;
   const isAdmin = isMe && (person?.isAdmin || stats.isAdmin || home?.isAdmin);
@@ -47,7 +47,7 @@ export default function ProfileScreen() {
           </>
         ) : person ? (
           <>
-            {/* Профиль (как в Figma 147:675) */}
+            {/* Профиль */}
             <View style={styles.heroCard}>
               <GlowingAvatar
                 profile={person}
@@ -92,18 +92,56 @@ export default function ProfileScreen() {
                 </View>
                 <View style={styles.metricCard}>
                   <Text style={styles.metricValue}>
-                    {formatBonuses(person.bonusBalance ?? home?.bonusBalance ?? 0)}
+                    {(person.balance ?? home?.balance ?? 0).toLocaleString('ru-RU')}
                   </Text>
                   <Text style={styles.muted}>Бонусов Спасибо</Text>
                 </View>
               </View>
             )}
 
-            {/* Разделы для собственного аккаунта */}
+            {/* Разделы */}
             {isMe && (
               <>
                 <Text style={styles.sectionTitle}>Ваши разделы</Text>
                 <View style={styles.sectionsCard}>
+                  <TouchableOpacity
+                    style={styles.sectionRow}
+                    onPress={() => {
+                      hapticTap('light');
+                      router.push('/trials');
+                    }}
+                  >
+                    <View style={styles.sectionIcon}>
+                      <Image source={require('@/assets/icons/svgs/target.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.sectionName}>Испытания</Text>
+                      <Text style={styles.sectionSub}>Еженедельные задания и шанс ×3</Text>
+                    </View>
+                    <Text style={styles.chevron}>›</Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.divider} />
+
+                  <TouchableOpacity
+                    style={styles.sectionRow}
+                    onPress={() => {
+                      hapticTap('light');
+                      router.push('/streak');
+                    }}
+                  >
+                    <View style={[styles.sectionIcon, { backgroundColor: '#FEF3C7' }]}>
+                      <Image source={require('@/assets/icons/svgs/fire.svg')} style={{ width: 20, height: 20 }} contentFit="contain" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.sectionName}>Серия оплат</Text>
+                      <Text style={styles.sectionSub}>Награды за 3, 10, 30 и 100 дней</Text>
+                    </View>
+                    <Text style={styles.chevron}>›</Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.divider} />
+
                   <TouchableOpacity
                     style={styles.sectionRow}
                     onPress={() => {
@@ -116,7 +154,7 @@ export default function ProfileScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.sectionName}>Достижения</Text>
-                      <Text style={styles.sectionSub}>{unlockedAch} из {totalAch} открыто</Text>
+                      <Text style={styles.sectionSub}>{earnedAch} из {totalAch} получено</Text>
                     </View>
                     <Text style={styles.chevron}>›</Text>
                   </TouchableOpacity>
@@ -135,7 +173,7 @@ export default function ProfileScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.sectionName}>Бонусы Спасибо</Text>
-                      <Text style={styles.sectionSub}>Начисления и статус</Text>
+                      <Text style={styles.sectionSub}>Баланс, промокоды и история</Text>
                     </View>
                     <Text style={styles.chevron}>›</Text>
                   </TouchableOpacity>
@@ -211,60 +249,24 @@ const green = '#148F2C';
 const styles = StyleSheet.create({
   page: { flex: 1 },
   content: { padding: 16, paddingBottom: 40, gap: 12 },
-  backBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  backBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   backArrow: { fontFamily: 'OpenSans_700Bold', fontSize: 24, color: green, marginTop: -2 },
   pageTitle: { color: dark, fontFamily: 'OpenSans_700Bold', fontSize: 28 },
 
-  heroCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#E6ECE9',
-  },
+  heroCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 24, padding: 18, borderWidth: 1, borderColor: '#E6ECE9' },
   heroName: { fontFamily: 'OpenSans_700Bold', fontSize: 22, color: dark },
   statusRow: { marginTop: 6 },
   statusText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: green },
 
   row: { flexDirection: 'row', gap: 10 },
-  metricCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 14,
-    gap: 2,
-    flex: 1,
-    borderWidth: 1,
-    borderColor: '#E6ECE9',
-  },
+  metricCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, gap: 2, flex: 1, borderWidth: 1, borderColor: '#E6ECE9' },
   metricValue: { fontFamily: 'OpenSans_700Bold', color: '#14684D', fontSize: 24 },
   muted: { color: '#506761', fontFamily: 'OpenSans_400Regular', fontSize: 13 },
 
   sectionTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 20, color: dark, marginTop: 4 },
-  sectionsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: '#E6ECE9',
-  },
+  sectionsCard: { backgroundColor: '#FFFFFF', borderRadius: 24, paddingHorizontal: 14, borderWidth: 1, borderColor: '#E6ECE9' },
   sectionRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
-  sectionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: '#E6F4EA',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  sectionIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },
   sectionName: { fontFamily: 'OpenSans_700Bold', fontSize: 16, color: dark },
   sectionSub: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#506761', marginTop: 1 },
   chevron: { fontFamily: 'OpenSans_700Bold', fontSize: 22, color: green },

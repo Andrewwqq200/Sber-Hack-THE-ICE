@@ -28,36 +28,39 @@ class Notification(BaseModel):
     body: str
 
 
-class StreakMilestone(BaseModel):
-    days: int
-    label: str
-    rewardBonuses: int
-    rewardLabel: str
-    reached: bool
-    claimed: bool
-    canClaim: bool
-
-
 class Achievement(BaseModel):
-    code: str
+    id: str
     title: str
     description: str
-    icon: str
     progress: int
     target: int
-    unlocked: bool
-    claimed: bool
-    rewardBonuses: int
+    earned: bool
 
 
-class BonusEntry(BaseModel):
+class Trial(BaseModel):
     id: str
-    kind: str
     title: str
-    subtitle: str
-    amount: int
-    status: str
-    createdAt: datetime
+    description: str
+    progress: int
+    target: int
+    bonus: int
+    done: bool
+    claimed: bool
+
+
+class StreakReward(BaseModel):
+    days: int
+    progress: int
+    bonus: int
+    done: bool
+    claimed: bool
+
+
+class Reward(BaseModel):
+    id: str
+    title: str
+    bonus: int
+    claimedAt: datetime
 
 
 class TrustSettings(BaseModel):
@@ -78,16 +81,15 @@ class Dashboard(BaseModel):
     qualified: int
     streak: int
     multiplier: int
-    shareMet: bool
     challengeClaimed: bool
-    canClaim: bool
+    trials: list[Trial]
+    streakRewards: list[StreakReward]
+    rewards: list[Reward]
+    balance: int
     history: list[Payment]
+    achievements: list[Achievement]
     notification: Notification | None = None
-    bonusBalance: int = 0
     pendingBonuses: int = 0
-    streakMilestones: list[StreakMilestone] = Field(default_factory=list)
-    achievements: list[Achievement] = Field(default_factory=list)
-    bonusLedger: list[BonusEntry] = Field(default_factory=list)
     trust: TrustSettings = Field(default_factory=TrustSettings)
     isAdmin: bool = False
 
@@ -107,7 +109,7 @@ class Profile(BaseModel):
     expectedReward: int = 0
     expectedRewardLabel: str | None = None
     multiplier: int | None = None
-    bonusBalance: int | None = None
+    balance: int | None = None
     isAdmin: bool = False
 
 
@@ -115,8 +117,6 @@ class League(BaseModel):
     members: list[Profile]
     size: int
     endsAt: datetime
-    prizePool: int = 250000
-    topRewards: list[int] = Field(default_factory=lambda: [125000, 75000, 50000])
 
 
 class CashPoint(BaseModel):
@@ -145,7 +145,7 @@ class AdminUserRow(BaseModel):
     id: str
     login: str
     name: str
-    bonusBalance: int
+    balance: int
     pendingBonuses: int
     smilesTotal: int
     paymentsTotal: int
@@ -186,8 +186,10 @@ class AdminCashPointUpdate(BaseModel):
 
 
 class AdminConfigUpdate(BaseModel):
-    streak_3_bonuses: int | None = Field(default=None, ge=0, le=50000)
-    streak_5_bonuses: int | None = Field(default=None, ge=0, le=50000)
-    streak_7_bonuses: int | None = Field(default=None, ge=0, le=50000)
-    league_pool_bonuses: int | None = Field(default=None, ge=10000, le=10000000)
+    streak_3: int | None = Field(default=None, ge=0, le=50000)
+    streak_10: int | None = Field(default=None, ge=0, le=50000)
+    streak_30: int | None = Field(default=None, ge=0, le=50000)
+    streak_100: int | None = Field(default=None, ge=0, le=50000)
+    trial_share: int | None = Field(default=None, ge=0, le=50000)
+    trial_five: int | None = Field(default=None, ge=0, le=50000)
     min_check_kopeks: int | None = Field(default=None, ge=1000, le=1000000)

@@ -19,8 +19,8 @@ import { ThemedView } from '@/components/themed-view';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import { TopBar } from '@/components/TopBar';
 import { ButtonLink } from '@/components/ui/button/Button';
-import { DetailSheet } from '@/components/demo-ui';
-import { SwipeCardCarousel, hapticTap } from '@/components/AnimatedPrimitives';
+import { SwipeCardCarousel, OnboardingModal, hapticTap } from '@/components/AnimatedPrimitives';
+import { router } from 'expo-router';
 
 const LIMIT_OPTIONS = [500, 1000, 2500, 5000] as const;
 
@@ -72,7 +72,7 @@ export default function TrustScreen() {
   const [smilePaused, setSmilePaused] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [limitModal, setLimitModal] = useState(false);
-  const [detail, setDetail] = useState<{ title: string; body: string } | null>(null);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<Record<string, boolean>>({});
 
   const currentLimit = noPinLimit ?? data?.trust.noPinLimit ?? 1000;
@@ -95,7 +95,7 @@ export default function TrustScreen() {
       <GradientCard />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <SafeAreaView style={styles.safeArea}>
-          <TopBar bonusBalance={data?.bonusBalance} multiplier={data?.multiplier} />
+          <TopBar balance={data?.balance} multiplier={data?.multiplier} />
 
           <Text style={styles.headerTitle}>Доверие</Text>
 
@@ -110,12 +110,10 @@ export default function TrustScreen() {
             <ButtonLink
               title="Открыть памятку"
               variant="primary"
-              onPress={() =>
-                setDetail({
-                  title: 'Как подключить и оплатить',
-                  body: '1. Откройте СберБанк Онлайн → Профиль → Оплата улыбкой.\n2. Подтвердите биометрию через Госуслуги.\n3. Найдите кассу на карте и посмотрите в камеру терминала.',
-                })
-              }
+              onPress={() => {
+                hapticTap('light');
+                setOnboardingOpen(true);
+              }}
             />
           </Animated.View>
 
@@ -242,7 +240,11 @@ export default function TrustScreen() {
             </View>
           </Modal>
 
-          <DetailSheet detail={detail} onClose={() => setDetail(null)} />
+          <OnboardingModal
+            visible={onboardingOpen}
+            onClose={() => setOnboardingOpen(false)}
+            onFinish={() => router.navigate('/map')}
+          />
         </SafeAreaView>
       </ScrollView>
     </ThemedView>

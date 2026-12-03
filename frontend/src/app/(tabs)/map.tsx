@@ -247,6 +247,7 @@ export default function MapScreen() {
 
   const activePoint =
     points.find((p) => p.id === selectedId) ?? points[0] ?? null;
+  const nearestId = points[0]?.id ?? null;
 
   const html = useMemo(
     () => buildMapHtml(KEY, points, userCoords, activePoint?.id ?? null),
@@ -351,6 +352,11 @@ export default function MapScreen() {
               </View>
 
               <View style={s.verifiedRow}>
+                {activePoint.id === nearestId && (
+                  <View style={s.nearestPill}>
+                    <Text style={s.nearestText}>★ Ближайшая</Text>
+                  </View>
+                )}
                 <View style={[s.verifiedPill, !activePoint.verifiedToday && s.unverifiedPill]}>
                   <Text style={[s.verifiedText, !activePoint.verifiedToday && { color: '#64748B' }]}>
                     {activePoint.verifiedToday ? '✓ Проверено сегодня' : 'Терминал Сбера'}
@@ -562,7 +568,9 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  verifiedRow: { flexDirection: 'row', marginTop: 10 },
+  verifiedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  nearestPill: { backgroundColor: '#FEF3C7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
+  nearestText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: '#B45309' },
   verifiedPill: {
     backgroundColor: '#DCFCE7',
     paddingHorizontal: 10,

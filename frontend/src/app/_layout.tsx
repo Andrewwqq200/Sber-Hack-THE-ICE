@@ -16,6 +16,8 @@ function Routes() {
       <Stack.Protected guard={!!account}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="profile/[id]" />
+        <Stack.Screen name="trials" />
+        <Stack.Screen name="streak" />
         <Stack.Screen name="achievements" />
         <Stack.Screen name="admin" />
       </Stack.Protected>

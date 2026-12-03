@@ -29,6 +29,7 @@ async def overview(admin=Depends(require_admin)):
     async with engine.connect() as db:
         users = await repository.admin_users(db)
         payments = await repository.all_payments_for_admin(db)
+        claim_totals = await repository.all_claims_sums_for_admin(db)
         cps = await repository.list_cashpoints(db, include_inactive=False)
         cfg = await repository.get_config(db)
 
@@ -39,13 +40,17 @@ async def overview(admin=Depends(require_admin)):
         pending_sum += int(p["pending"] or 0)
         if p["method"] == "smile":
             smile_count += 1
-            days_by_user[p["account_id"]].add(services.local_day(p["paid_at"]))
+            days_by_user[str(p["account_id"])].add(services.local_day(p["paid_at"]))
 
     active_streaks = sum(
-        1 for u in users if services.streak_length(days_by_user[u["id"]], today) >= 1
+        1 for u in users if services.streak_length(days_by_user[str(u["id"])], today) >= 1
     )
     total_payments = len(payments)
     share = round(100 * smile_count / total_payments) if total_payments else 0
+    total_bal = sum(
+        max(0, claim_totals.get(str(u["id"]), 0) + int(u["bonus_adjustment"]))
+        for u in users
+    )
 
     return AdminOverview(
         totalUsers=len(users),
@@ -53,7 +58,7 @@ async def overview(admin=Depends(require_admin)):
         smilePayments=smile_count,
         smileSharePercent=share,
         activeStreaks=active_streaks,
-        totalBonusBalance=sum(int(u["bonus_balance"]) for u in users),
+        totalBonusBalance=total_bal,
         totalPendingBonuses=pending_sum,
         cashpointsCount=len(cps),
         config=cfg,
@@ -67,23 +72,26 @@ async def list_users(admin=Depends(require_admin)):
     async with engine.connect() as db:
         users = await repository.admin_users(db)
         payments = await repository.all_payments_for_admin(db)
+        claim_totals = await repository.all_claims_sums_for_admin(db)
 
     by_user = defaultdict(list)
     for p in payments:
-        by_user[p["account_id"]].append(p)
+        by_user[str(p["account_id"])].append(p)
 
     rows: list[AdminUserRow] = []
     for u in users:
-        user_payments = by_user[u["id"]]
+        uid = str(u["id"])
+        user_payments = by_user[uid]
         smile_days = {
             services.local_day(p["paid_at"]) for p in user_payments if p["method"] == "smile"
         }
+        bal = max(0, claim_totals.get(uid, 0) + int(u["bonus_adjustment"]))
         rows.append(
             AdminUserRow(
-                id=str(u["id"]),
+                id=uid,
                 login=u["login"],
                 name=u["name"],
-                bonusBalance=int(u["bonus_balance"]),
+                balance=bal,
                 pendingBonuses=sum(int(p["pending"] or 0) for p in user_payments),
                 smilesTotal=sum(1 for p in user_payments if p["method"] == "smile"),
                 paymentsTotal=len(user_payments),
@@ -100,11 +108,11 @@ async def list_users(admin=Depends(require_admin)):
 async def adjust_bonus(user_id: UUID, body: AdminAdjustBonus, admin=Depends(require_admin)):
     async with engine.begin() as db:
         updated = await repository.adjust_user_bonus(
-            db, user_id, body.deltaBonuses * 100, body.reason
+            db, user_id, body.deltaBonuses, body.reason
         )
         if updated is None:
             raise HTTPException(404, "Пользователь не найден")
-        return {"id": str(updated["id"]), "bonusBalance": int(updated["bonus_balance"])}
+        return {"id": str(updated["id"]), "bonusAdjustment": int(updated["bonus_adjustment"])}
 
 
 @router.post("/users/{user_id}/payment")

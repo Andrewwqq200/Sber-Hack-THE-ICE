@@ -1,29 +1,58 @@
-from uuid import uuid4
+from datetime import date, datetime, timezone
+from uuid import UUID, uuid4
 
 from sqlalchemy import text
 
+from app.core.db import IS_SQLITE
+
 DEFAULT_CONFIG = {
-    "streak_3_bonuses": 3000,
-    "streak_5_bonuses": 2000,
-    "streak_7_bonuses": 4000,
-    "league_pool_bonuses": 250000,
+    "streak_3": 15,
+    "streak_10": 40,
+    "streak_30": 100,
+    "streak_100": 1000,
+    "trial_share": 50,
+    "trial_five": 100,
     "min_check_kopeks": 15000,
 }
+
+
+def db_uuid(val):
+    if IS_SQLITE:
+        return str(val)
+    return val if isinstance(val, UUID) else UUID(str(val))
+
+
+def db_dt(val: datetime):
+    return val.isoformat() if IS_SQLITE else val
+
+
+def db_date(val: date):
+    return val.isoformat() if IS_SQLITE else val
+
+
+def now_param():
+    now = datetime.now(timezone.utc)
+    return now.isoformat() if IS_SQLITE else now
 
 
 async def payment_history(db, account_id, now):
     result = await db.execute(text("""
         SELECT id, method, amount, shop, paid_at, pending
         FROM smile_payments WHERE account_id = :account AND paid_at <= :now ORDER BY paid_at DESC, id
-    """), {"now": now, "account": account_id})
+    """), {"now": db_dt(now), "account": db_uuid(account_id)})
     return result.mappings().all()
 
 
 async def save_payment(db, account_id, operation_id, method):
-    params = {"account": account_id, "id": operation_id, "method": method}
+    params = {
+        "account": db_uuid(account_id),
+        "id": operation_id,
+        "method": method,
+        "paid_at": now_param(),
+    }
     result = await db.execute(text("""
         INSERT INTO smile_payments(account_id, id, method, amount, shop, paid_at)
-        VALUES(:account, :id, :method, 25000, 'Кофейня «Север»', now())
+        VALUES(:account, :id, :method, 25000, 'Кофейня «Север»', :paid_at)
         ON CONFLICT DO NOTHING
         RETURNING method
     """), params)
@@ -32,39 +61,94 @@ async def save_payment(db, account_id, operation_id, method):
         return saved_method
     return (await db.execute(text(
         "SELECT method FROM smile_payments WHERE account_id = :account AND id = :id"
-    ), params)).scalar_one()
+    ), {"account": db_uuid(account_id), "id": operation_id})).scalar_one()
 
 
 async def claimed_this_week(db, account_id, week_start):
-    return bool((await db.execute(text("""
-        SELECT EXISTS(SELECT 1 FROM smile_challenge_claims WHERE account_id = :account AND week_start = :week_start)
-    """), {"week_start": week_start, "account": account_id})).scalar_one())
+    row = (await db.execute(text("""
+        SELECT 1 FROM smile_challenge_claims WHERE account_id = :account AND week_start = :week_start
+    """), {"week_start": db_date(week_start), "account": db_uuid(account_id)})).first()
+    return row is not None
+
+
+async def total_claims(db, account_id):
+    return int((await db.execute(text(
+        "SELECT COUNT(*) FROM smile_challenge_claims WHERE account_id = :account"
+    ), {"account": db_uuid(account_id)})).scalar_one())
+
+
+async def trial_rewards(db, account_id):
+    return (await db.execute(text("""
+        SELECT trial, week_start, bonus, claimed_at FROM smile_trial_rewards
+        WHERE account_id = :account ORDER BY claimed_at DESC, trial
+    """), {"account": db_uuid(account_id)})).mappings().all()
+
+
+async def save_trial_reward(db, account_id, week_start, trial, bonus):
+    await db.execute(text("""
+        INSERT INTO smile_trial_rewards(account_id, week_start, trial, bonus, claimed_at)
+        VALUES(:account, :week_start, :trial, :bonus, :claimed_at) ON CONFLICT DO NOTHING
+    """), {
+        "account": db_uuid(account_id),
+        "week_start": db_date(week_start),
+        "trial": trial,
+        "bonus": bonus,
+        "claimed_at": now_param(),
+    })
+
+
+async def streak_rewards(db, account_id):
+    return (await db.execute(text("""
+        SELECT days, bonus, claimed_at FROM smile_streak_rewards WHERE account_id = :account
+    """), {"account": db_uuid(account_id)})).mappings().all()
+
+
+async def save_streak_reward(db, account_id, days, bonus):
+    await db.execute(text("""
+        INSERT INTO smile_streak_rewards(account_id, days, bonus, claimed_at)
+        VALUES(:account, :days, :bonus, :claimed_at) ON CONFLICT DO NOTHING
+    """), {
+        "account": db_uuid(account_id),
+        "days": days,
+        "bonus": bonus,
+        "claimed_at": now_param(),
+    })
 
 
 async def claim_challenge(db, account_id, week_start):
     await db.execute(text("""
-        INSERT INTO smile_challenge_claims(account_id, week_start) VALUES(:account, :week_start)
+        INSERT INTO smile_challenge_claims(account_id, week_start, claimed_at)
+        VALUES(:account, :week_start, :claimed_at)
         ON CONFLICT DO NOTHING
-    """), {"week_start": week_start, "account": account_id})
+    """), {
+        "week_start": db_date(week_start),
+        "account": db_uuid(account_id),
+        "claimed_at": now_param(),
+    })
 
 
 async def lock_demo_account(db, account_id):
-    await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:account, 361071))"),
-                     {"account": str(account_id)})
+    if IS_SQLITE:
+        return
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:account, 361071))"),
+        {"account": str(account_id)},
+    )
 
 
 async def season_claims(db, start, end):
-    return dict((await db.execute(text("""
+    rows = (await db.execute(text("""
         SELECT account_id, COUNT(*) FROM smile_challenge_claims
         WHERE claimed_at >= :start AND claimed_at < :end GROUP BY account_id
-    """), {"start": start, "end": end})).tuples().all())
+    """), {"start": db_dt(start), "end": db_dt(end)})).tuples().all()
+    return {str(acc): int(cnt) for acc, cnt in rows}
 
 
 async def season_payments(db, start, now):
     return (await db.execute(text("""
         SELECT account_id, method, amount, shop, paid_at FROM smile_payments
         WHERE paid_at >= :start AND paid_at <= :now ORDER BY paid_at DESC, id
-    """), {"start": start, "now": now})).mappings().all()
+    """), {"start": db_dt(start), "now": db_dt(now)})).mappings().all()
 
 
 async def league_accounts(db):
@@ -73,12 +157,12 @@ async def league_accounts(db):
 
 async def account_meta(db, account_id):
     row = (await db.execute(text("""
-        SELECT bonus_balance, is_admin, no_pin_limit, smile_paused, biometrics_enabled
+        SELECT bonus_adjustment, is_admin, no_pin_limit, smile_paused, biometrics_enabled
         FROM smile_accounts WHERE id = :account
-    """), {"account": account_id})).mappings().one_or_none()
+    """), {"account": db_uuid(account_id)})).mappings().one_or_none()
     if row is None:
         return {
-            "bonus_balance": 0,
+            "bonus_adjustment": 0,
             "is_admin": False,
             "no_pin_limit": 1000,
             "smile_paused": False,
@@ -106,86 +190,30 @@ async def set_config(db, updates: dict[str, int]):
     return await get_config(db)
 
 
-async def claimed_streaks(db, account_id) -> set[int]:
-    rows = (await db.execute(text(
-        "SELECT milestone_days FROM smile_streak_claims WHERE account_id = :account"
-    ), {"account": account_id})).scalars().all()
-    return set(rows)
-
-
-async def claim_streak_reward(db, account_id, days: int, reward_bonuses: int, title: str):
-    inserted = (await db.execute(text("""
-        INSERT INTO smile_streak_claims(account_id, milestone_days, reward_bonuses)
-        VALUES(:account, :days, :reward)
-        ON CONFLICT DO NOTHING
-        RETURNING milestone_days
-    """), {"account": account_id, "days": days, "reward": reward_bonuses})).scalar_one_or_none()
-    if inserted is None:
-        return False
-    if reward_bonuses > 0:
-        await db.execute(text("""
-            UPDATE smile_accounts SET bonus_balance = bonus_balance + :reward WHERE id = :account
-        """), {"account": account_id, "reward": reward_bonuses})
-        await add_bonus_ledger(
-            db,
-            account_id,
-            kind="streak",
-            title=title,
-            subtitle=f"Серия {days} дн. подряд",
-            amount=reward_bonuses,
-            status="credited",
-            entry_id=f"streak-{account_id}-{days}",
-        )
-    return True
-
-
-async def claimed_achievements(db, account_id) -> set[str]:
-    rows = (await db.execute(text(
-        "SELECT code FROM smile_achievement_claims WHERE account_id = :account"
-    ), {"account": account_id})).scalars().all()
-    return set(rows)
-
-
-async def claim_achievement_reward(db, account_id, code: str, reward_bonuses: int, title: str):
-    inserted = (await db.execute(text("""
-        INSERT INTO smile_achievement_claims(account_id, code, reward_bonuses)
-        VALUES(:account, :code, :reward)
-        ON CONFLICT DO NOTHING
-        RETURNING code
-    """), {"account": account_id, "code": code, "reward": reward_bonuses})).scalar_one_or_none()
-    if inserted is None:
-        return False
-    if reward_bonuses > 0:
-        await db.execute(text("""
-            UPDATE smile_accounts SET bonus_balance = bonus_balance + :reward WHERE id = :account
-        """), {"account": account_id, "reward": reward_bonuses})
-        await add_bonus_ledger(
-            db,
-            account_id,
-            kind="achievement",
-            title=title,
-            subtitle="Награда за достижение",
-            amount=reward_bonuses,
-            status="credited",
-            entry_id=f"ach-{account_id}-{code}",
-        )
-    return True
-
-
-async def add_bonus_ledger(db, account_id, kind: str, title: str, subtitle: str, amount: int, status: str = "credited", entry_id: str | None = None):
+async def add_bonus_ledger(
+    db,
+    account_id,
+    kind: str,
+    title: str,
+    subtitle: str,
+    amount: int,
+    status: str = "credited",
+    entry_id: str | None = None,
+):
     eid = entry_id or f"lg-{uuid4().hex[:16]}"
     await db.execute(text("""
-        INSERT INTO smile_bonus_ledger(id, account_id, kind, title, subtitle, amount, status)
-        VALUES(:id, :account, :kind, :title, :subtitle, :amount, :status)
+        INSERT INTO smile_bonus_ledger(id, account_id, kind, title, subtitle, amount, status, created_at)
+        VALUES(:id, :account, :kind, :title, :subtitle, :amount, :status, :created_at)
         ON CONFLICT DO NOTHING
     """), {
         "id": eid,
-        "account": account_id,
+        "account": db_uuid(account_id),
         "kind": kind,
         "title": title,
         "subtitle": subtitle,
         "amount": amount,
         "status": status,
+        "created_at": now_param(),
     })
 
 
@@ -196,18 +224,21 @@ async def bonus_ledger(db, account_id):
         WHERE account_id = :account
         ORDER BY created_at DESC, id DESC
         LIMIT 40
-    """), {"account": account_id})).mappings().all()
+    """), {"account": db_uuid(account_id)})).mappings().all()
 
 
 async def update_trust_settings(db, account_id, no_pin_limit: int | None, smile_paused: bool | None):
+    aid = db_uuid(account_id)
     if no_pin_limit is not None:
-        await db.execute(text(
-            "UPDATE smile_accounts SET no_pin_limit = :lim WHERE id = :account"
-        ), {"lim": no_pin_limit, "account": account_id})
+        await db.execute(
+            text("UPDATE smile_accounts SET no_pin_limit = :lim WHERE id = :account"),
+            {"lim": no_pin_limit, "account": aid},
+        )
     if smile_paused is not None:
-        await db.execute(text(
-            "UPDATE smile_accounts SET smile_paused = :paused WHERE id = :account"
-        ), {"paused": smile_paused, "account": account_id})
+        await db.execute(
+            text("UPDATE smile_accounts SET smile_paused = :paused WHERE id = :account"),
+            {"paused": smile_paused, "account": aid},
+        )
     return await account_meta(db, account_id)
 
 
@@ -217,7 +248,7 @@ async def list_cashpoints(db, include_inactive: bool = False):
         FROM smile_cashpoints
     """
     if not include_inactive:
-        query += " WHERE active = true"
+        query += " WHERE active = true" if not IS_SQLITE else " WHERE active = 1"
     query += " ORDER BY created_at ASC, id ASC"
     return (await db.execute(text(query))).mappings().all()
 
@@ -225,8 +256,8 @@ async def list_cashpoints(db, include_inactive: bool = False):
 async def create_cashpoint(db, title: str, address: str, category: str, lon: float, lat: float, verified_today: bool):
     cp_id = f"cp-{uuid4().hex[:8]}"
     row = (await db.execute(text("""
-        INSERT INTO smile_cashpoints(id, title, address, category, lon, lat, verified_today, active)
-        VALUES(:id, :title, :address, :category, :lon, :lat, :verified_today, true)
+        INSERT INTO smile_cashpoints(id, title, address, category, lon, lat, verified_today, active, created_at)
+        VALUES(:id, :title, :address, :category, :lon, :lat, :verified_today, :active, :created_at)
         RETURNING id, title, address, category, lon, lat, verified_today, active
     """), {
         "id": cp_id,
@@ -236,6 +267,8 @@ async def create_cashpoint(db, title: str, address: str, category: str, lon: flo
         "lon": lon,
         "lat": lat,
         "verified_today": verified_today,
+        "active": True,
+        "created_at": now_param(),
     })).mappings().one()
     return dict(row)
 
@@ -268,7 +301,7 @@ async def delete_cashpoint(db, cp_id: str) -> bool:
 
 async def admin_users(db):
     return (await db.execute(text("""
-        SELECT id, login, name, bonus_balance, is_admin, smile_paused, no_pin_limit
+        SELECT id, login, name, bonus_adjustment, is_admin, smile_paused, no_pin_limit
         FROM smile_accounts
         ORDER BY created_at ASC, id ASC
     """))).mappings().all()
@@ -282,56 +315,62 @@ async def all_payments_for_admin(db):
     """))).mappings().all()
 
 
-async def adjust_user_bonus(db, user_id, delta_hundredths: int, reason: str):
+async def all_claims_sums_for_admin(db):
+    t_rows = (await db.execute(text("SELECT account_id, SUM(bonus) FROM smile_trial_rewards GROUP BY account_id"))).tuples().all()
+    s_rows = (await db.execute(text("SELECT account_id, SUM(bonus) FROM smile_streak_rewards GROUP BY account_id"))).tuples().all()
+    totals: dict[str, int] = {}
+    for acc, total in [*t_rows, *s_rows]:
+        totals[str(acc)] = totals.get(str(acc), 0) + int(total or 0)
+    return totals
+
+
+async def adjust_user_bonus(db, user_id, delta_bonuses: int, reason: str):
     row = (await db.execute(text("""
         UPDATE smile_accounts
-        SET bonus_balance = GREATEST(0, bonus_balance + :delta)
-        WHERE id = CAST(:uid AS uuid)
-        RETURNING id, bonus_balance
-    """), {"uid": str(user_id), "delta": delta_hundredths})).mappings().one_or_none()
+        SET bonus_adjustment = bonus_adjustment + :delta
+        WHERE id = :uid
+        RETURNING id, bonus_adjustment
+    """), {"uid": db_uuid(user_id), "delta": delta_bonuses})).mappings().one_or_none()
     if row is None:
         return None
     await add_bonus_ledger(
         db,
         row["id"],
         kind="admin",
-        title="Бонусы от СберУлыбки" if delta_hundredths >= 0 else "Списание бонусов",
+        title="Бонусы от СберУлыбки" if delta_bonuses >= 0 else "Списание бонусов",
         subtitle=reason,
-        amount=delta_hundredths,
+        amount=delta_bonuses,
         status="credited",
     )
     return dict(row)
 
 
-async def insert_custom_payment(db, user_id, operation_id: str, method: str, amount_kopeks: int, shop: str, paid_at, pending_kopeks: int):
+async def insert_custom_payment(db, user_id, operation_id: str, method: str, amount_kopeks: int, shop: str, paid_at: datetime, pending_kopeks: int):
     await db.execute(text("""
         INSERT INTO smile_payments(account_id, id, method, amount, shop, paid_at, pending)
-        VALUES(CAST(:account AS uuid), :id, :method, :amount, :shop, :paid_at, :pending)
+        VALUES(:account, :id, :method, :amount, :shop, :paid_at, :pending)
     """), {
-        "account": str(user_id),
+        "account": db_uuid(user_id),
         "id": operation_id,
         "method": method,
         "amount": amount_kopeks,
         "shop": shop,
-        "paid_at": paid_at,
+        "paid_at": db_dt(paid_at),
         "pending": pending_kopeks,
     })
-    if pending_kopeks > 0:
-        await add_bonus_ledger(
-            db,
-            user_id,
-            kind="lucky_check",
-            title="Счастливый чек",
-            subtitle=shop,
-            amount=pending_kopeks,
-            status="pending",
-        )
 
 
 async def toggle_user_admin(db, user_id):
-    row = (await db.execute(text("""
-        UPDATE smile_accounts SET is_admin = NOT is_admin
-        WHERE id = CAST(:uid AS uuid)
-        RETURNING id, is_admin
-    """), {"uid": str(user_id)})).mappings().one_or_none()
+    if IS_SQLITE:
+        row = (await db.execute(text("""
+            UPDATE smile_accounts SET is_admin = CASE WHEN is_admin = 1 THEN 0 ELSE 1 END
+            WHERE id = :uid
+            RETURNING id, is_admin
+        """), {"uid": db_uuid(user_id)})).mappings().one_or_none()
+    else:
+        row = (await db.execute(text("""
+            UPDATE smile_accounts SET is_admin = NOT is_admin
+            WHERE id = :uid
+            RETURNING id, is_admin
+        """), {"uid": db_uuid(user_id)})).mappings().one_or_none()
     return dict(row) if row else None

@@ -12,36 +12,39 @@ export type Payment = {
   id: string; shop: string; amount: number; method: Method; paidAt: string; pending: number;
 };
 
-export interface StreakMilestone {
-  days: number;
-  label: string;
-  rewardBonuses: number;
-  rewardLabel: string;
-  reached: boolean;
-  claimed: boolean;
-  canClaim: boolean;
-}
-
 export interface Achievement {
-  code: string;
+  id: string;
   title: string;
   description: string;
-  icon: string;
   progress: number;
   target: number;
-  unlocked: boolean;
-  claimed: boolean;
-  rewardBonuses: number;
+  earned: boolean;
 }
 
-export interface BonusEntry {
+export interface Trial {
   id: string;
-  kind: string;
   title: string;
-  subtitle: string;
-  amount: number;
-  status: string;
-  createdAt: string;
+  description: string;
+  progress: number;
+  target: number;
+  bonus: number;
+  done: boolean;
+  claimed: boolean;
+}
+
+export interface StreakReward {
+  days: number;
+  progress: number;
+  bonus: number;
+  done: boolean;
+  claimed: boolean;
+}
+
+export interface Reward {
+  id: string;
+  title: string;
+  bonus: number;
+  claimedAt: string;
 }
 
 export interface TrustSettings {
@@ -57,16 +60,15 @@ export interface Dashboard {
   qualified: number;
   streak: number;
   multiplier: number;
-  shareMet: boolean;
-  canClaim: boolean;
   challengeClaimed: boolean;
+  trials: Trial[];
+  streakRewards: StreakReward[];
+  rewards: Reward[];
+  balance: number;
   history: Payment[];
-  notification: PaymentNotice | null;
-  bonusBalance: number;
-  pendingBonuses: number;
-  streakMilestones: StreakMilestone[];
   achievements: Achievement[];
-  bonusLedger: BonusEntry[];
+  notification: PaymentNotice | null;
+  pendingBonuses: number;
   trust: TrustSettings;
   isAdmin: boolean;
 }
@@ -86,7 +88,7 @@ export interface Profile {
   expectedReward: number;
   expectedRewardLabel: string | null;
   multiplier: number | null;
-  bonusBalance: number | null;
+  balance: number | null;
   isAdmin: boolean;
 }
 
@@ -94,8 +96,6 @@ export type League = {
   members: Profile[];
   size: number;
   endsAt: string;
-  prizePool: number;
-  topRewards: number[];
 };
 
 export interface CashPoint {
@@ -124,7 +124,7 @@ export interface AdminUserRow {
   id: string;
   login: string;
   name: string;
-  bonusBalance: number;
+  balance: number;
   pendingBonuses: number;
   smilesTotal: number;
   paymentsTotal: number;
@@ -155,9 +155,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const loadHome = () => request<Dashboard>('/home');
 export const loadLeague = () => request<League>('/league');
 export const loadProfile = (id: string) => request<Profile>('/profiles/' + encodeURIComponent(id));
-export const claimChallenge = () => request<Dashboard>('/challenge/claim', { method: 'POST' });
-export const claimStreak = (days: number) => request<Dashboard>(`/streak/${days}/claim`, { method: 'POST' });
-export const claimAchievement = (code: string) => request<Dashboard>(`/achievements/${encodeURIComponent(code)}/claim`, { method: 'POST' });
+export const claimTrial = (id: string) => request<Dashboard>('/trials/' + encodeURIComponent(id) + '/claim', { method: 'POST' });
+export const claimStreak = (days: number) => request<Dashboard>('/streak/' + days + '/claim', { method: 'POST' });
 export const updateTrust = (patch: { noPinLimit?: number; smilePaused?: boolean }) =>
   request<TrustSettings>('/trust', {
     method: 'PATCH',
@@ -187,7 +186,7 @@ export function submitPayment(operationId: string, method: Method) {
 export const loadAdminOverview = () => request<AdminOverview>('/admin/overview');
 export const loadAdminUsers = () => request<AdminUserRow[]>('/admin/users');
 export const adminAdjustBonus = (userId: string, deltaBonuses: number, reason: string) =>
-  request<{ id: string; bonusBalance: number }>(`/admin/users/${encodeURIComponent(userId)}/bonus`, {
+  request<{ id: string; bonusAdjustment: number }>(`/admin/users/${encodeURIComponent(userId)}/bonus`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ deltaBonuses, reason }),
@@ -234,16 +233,18 @@ export const adminUpdateConfig = (patch: Record<string, number>) =>
 export const adminResetDemo = () => request<{ ok: boolean }>('/admin/reset-demo', { method: 'POST' });
 
 export const rubles = (amount: number) => (amount / 100).toLocaleString('ru-RU') + ' ₽';
+export function dayCount(days: number) {
+  const tens = days % 100;
+  const ones = days % 10;
+  const word = tens > 10 && tens < 15 ? 'дней' : ones === 1 ? 'день' : ones > 1 && ones < 5 ? 'дня' : 'дней';
+  return days + ' ' + word;
+}
 export const paymentDate = (time: string) => new Date(time).toLocaleDateString('ru-RU');
 
-export function formatBonuses(hundredths: number): string {
-  const whole = Math.floor(Math.abs(hundredths) / 100);
+export function formatPending(hundredths: number): string {
   const frac = Math.abs(hundredths) % 100;
-  const sign = hundredths < 0 ? '−' : '';
-  if (frac === 0) {
-    return sign + whole.toLocaleString('ru-RU');
-  }
-  return sign + (Math.abs(hundredths) / 100).toLocaleString('ru-RU', {
+  if (frac === 0) return Math.floor(Math.abs(hundredths) / 100).toLocaleString('ru-RU');
+  return (Math.abs(hundredths) / 100).toLocaleString('ru-RU', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

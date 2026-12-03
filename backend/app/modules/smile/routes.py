@@ -30,61 +30,43 @@ async def pay(event: DemoPayment, account=Depends(get_account)):
         return result
 
 
-@router.post("/challenge/claim", response_model=Dashboard)
-async def claim(account=Depends(get_account)):
+@router.post("/trials/{trial_id}/claim", response_model=Dashboard)
+async def claim(trial_id: str, account=Depends(get_account)):
     account_id = account["id"]
     async with engine.begin() as db:
         await repository.lock_demo_account(db, account_id)
         now = datetime.now(services.MOSCOW)
         result = await services.dashboard(db, account_id, now)
-        if result.challengeClaimed:
+        trial = next((item for item in result.trials if item.id == trial_id), None)
+        if trial is None:
+            raise HTTPException(404, "Испытание не найдено")
+        if trial.claimed:
             return result
-        if not result.canClaim:
-            raise HTTPException(409, "Условия челленджа ещё не выполнены")
-        await repository.claim_challenge(db, account_id, services.week_key(now))
+        if not trial.done:
+            raise HTTPException(409, "Условия испытания ещё не выполнены")
+        week = services.week_key(now)
+        await repository.save_trial_reward(db, account_id, week, trial.id, trial.bonus)
+        # За все испытания недели включается шанс ×3 и начисляются очки лиги.
+        if all(item.claimed for item in result.trials if item.id != trial.id):
+            await repository.claim_challenge(db, account_id, week)
         return await services.dashboard(db, account_id, now)
 
 
 @router.post("/streak/{days}/claim", response_model=Dashboard)
 async def claim_streak(days: int, account=Depends(get_account)):
-    if days not in (3, 5, 7):
-        raise HTTPException(400, "Награда доступна за 3, 5 или 7 дней серии")
     account_id = account["id"]
     async with engine.begin() as db:
         await repository.lock_demo_account(db, account_id)
-        now = datetime.now(services.MOSCOW)
-        current = await services.dashboard(db, account_id, now)
-        target = next((m for m in current.streakMilestones if m.days == days), None)
-        if target is None:
-            raise HTTPException(404, "Этап серии не найден")
-        if target.claimed:
-            return current
-        if not target.reached:
-            raise HTTPException(409, f"Нужно накопить серию из {days} дней")
-        await repository.claim_streak_reward(
-            db, account_id, days, target.rewardBonuses, f"Награда за серию {days} дн."
-        )
-        return await services.dashboard(db, account_id, now)
-
-
-@router.post("/achievements/{code}/claim", response_model=Dashboard)
-async def claim_achievement(code: str, account=Depends(get_account)):
-    account_id = account["id"]
-    async with engine.begin() as db:
-        await repository.lock_demo_account(db, account_id)
-        now = datetime.now(services.MOSCOW)
-        current = await services.dashboard(db, account_id, now)
-        ach = next((item for item in current.achievements if item.code == code), None)
-        if ach is None:
-            raise HTTPException(404, "Достижение не найдено")
-        if ach.claimed:
-            return current
-        if not ach.unlocked:
-            raise HTTPException(409, "Достижение ещё не открыто")
-        await repository.claim_achievement_reward(
-            db, account_id, code, ach.rewardBonuses, ach.title
-        )
-        return await services.dashboard(db, account_id, now)
+        result = await services.dashboard(db, account_id)
+        reward = next((item for item in result.streakRewards if item.days == days), None)
+        if reward is None:
+            raise HTTPException(404, "Награда не найдена")
+        if reward.claimed:
+            return result
+        if not reward.done:
+            raise HTTPException(409, "Серия ещё не набрана")
+        await repository.save_streak_reward(db, account_id, days, reward.bonus)
+        return await services.dashboard(db, account_id)
 
 
 @router.patch("/trust", response_model=TrustSettings)

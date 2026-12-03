@@ -21,7 +21,8 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
+import { Image } from 'expo-image';
+import Svg, { Circle, Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Profile } from '@/api/home';
 import { ButtonLink } from './ui/button/Button';
@@ -41,26 +42,33 @@ export function hapticTap(kind: 'light' | 'medium' | 'success' = 'light') {
   }
 }
 
-export function SpasiboLogo({ size = 22 }: { size?: number }) {
+export function SpasiboLogo({ size = 24 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 28 28" fill="none">
-      <Defs>
-        <SvgLinearGradient id="spasiboGrad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">
-          <Stop offset="0" stopColor="#21A038" />
-          <Stop offset="0.55" stopColor="#148F2C" />
-          <Stop offset="1" stopColor="#9CE04B" />
-        </SvgLinearGradient>
-      </Defs>
-      <Circle cx="14" cy="14" r="13" fill="url(#spasiboGrad)" />
-      <Path
-        d="M8.5 14.3C9.9 17.1 12.1 18.4 14.4 18.4C16.7 18.4 18.8 17 20 14.2"
-        stroke="#FFFFFF"
-        strokeWidth="2.4"
-        strokeLinecap="round"
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: '#148F2C',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Image
+        source={require('@/assets/icons/svgs/spasibo.svg')}
+        style={{ width: Math.round(size * 0.62), height: Math.round(size * 0.62) }}
+        contentFit="contain"
       />
-      <Circle cx="10.2" cy="10.8" r="1.4" fill="#FFFFFF" />
-      <Circle cx="17.8" cy="10.8" r="1.4" fill="#FFFFFF" />
-    </Svg>
+    </View>
+  );
+}
+
+export function SpasiboPill({ bonus }: { bonus: number }) {
+  return (
+    <View accessibilityLabel={`Награда: ${bonus} бонусов «Спасибо»`} style={styles.spasiboPill}>
+      <Image source={require('@/assets/icons/svgs/spasibo.svg')} style={{ width: 13, height: 13 }} contentFit="contain" />
+      <Text style={styles.spasiboPillText}>+{bonus.toLocaleString('ru-RU')}</Text>
+    </View>
   );
 }
 
@@ -373,6 +381,92 @@ export function RewardCelebrationModal({
   );
 }
 
+const ONBOARDING_STEPS = [
+  {
+    step: 'Шаг 1 из 3 · Старт',
+    title: 'Добро пожаловать в СберУлыбку',
+    body: 'Платите взглядом в камеру терминала без карты и телефона — получайте серии, бонусы Спасибо и призы в лиге.',
+    icon: require('@/assets/icons/svgs/gift.svg'),
+    bg: '#DCFCE7',
+  },
+  {
+    step: 'Шаг 2 из 3 · Подключение',
+    title: 'Подключение за минуту',
+    body: 'Откройте СберБанк Онлайн → Профиль → Оплата улыбкой и подтвердите биометрию через Госуслуги.',
+    icon: require('@/assets/icons/svgs/shield.svg'),
+    bg: '#E0F2FE',
+  },
+  {
+    step: 'Шаг 3 из 3 · На кассе',
+    title: 'Оплата на кассе',
+    body: 'Скажите кассиру «Оплачу улыбкой», посмотрите в камеру 1–2 секунды. Первые 3 оплаты дают шанс ×2!',
+    icon: require('@/assets/icons/svgs/bolt.svg'),
+    bg: '#FEF3C7',
+  },
+];
+
+export function OnboardingModal({
+  visible,
+  onClose,
+  onFinish,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onFinish?: () => void;
+}) {
+  const [step, setStep] = useState(0);
+  const current = ONBOARDING_STEPS[step];
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.modalOverlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Animated.View entering={FadeInDown.duration(200)} style={styles.celebrationCard}>
+          <View style={styles.celebrationHeader}>
+            <Text style={styles.onbStep}>{current.step}</Text>
+            <Pressable onPress={onClose} style={styles.closeCircle}>
+              <Text style={styles.closeX}>✕</Text>
+            </Pressable>
+          </View>
+
+          <View style={[styles.coinHero, { backgroundColor: current.bg }]}>
+            <Image source={current.icon} style={{ width: 42, height: 42 }} contentFit="contain" />
+          </View>
+
+          <Text style={[styles.celebrationHeadline, { fontSize: 21 }]}>{current.title}</Text>
+          <Text style={styles.celebrationSub}>{current.body}</Text>
+
+          <View style={styles.dotsRow}>
+            {ONBOARDING_STEPS.map((s, idx) => (
+              <View key={s.step} style={[styles.dot, idx === step && styles.dotActive]} />
+            ))}
+          </View>
+
+          <ButtonLink
+            title={step < ONBOARDING_STEPS.length - 1 ? 'Далее' : 'Найти кассу рядом'}
+            onPress={() => {
+              hapticTap('light');
+              if (step < ONBOARDING_STEPS.length - 1) {
+                setStep((s) => s + 1);
+              } else {
+                setStep(0);
+                onClose();
+                onFinish?.();
+              }
+            }}
+            style={{ width: '100%' }}
+          />
+          {step > 0 && (
+            <Pressable onPress={() => setStep((s) => s - 1)} style={styles.dismissBtn}>
+              <Text style={styles.dismissText}>Назад</Text>
+            </Pressable>
+          )}
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
 export function ShimmerCard({ height = 110, style }: { height?: number; style?: ViewStyle }) {
   const opacity = useSharedValue(0.45);
 
@@ -390,6 +484,20 @@ export function ShimmerCard({ height = 110, style }: { height?: number; style?: 
 }
 
 const styles = StyleSheet.create({
+  spasiboPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#148F2C',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  spasiboPillText: {
+    fontFamily: 'OpenSans_700Bold',
+    fontSize: 12,
+    color: '#FFFFFF',
+  },
   multBadge: {
     position: 'absolute',
     bottom: 0,
@@ -466,6 +574,11 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: '#102B25',
   },
+  onbStep: {
+    fontFamily: 'OpenSans_700Bold',
+    fontSize: 13,
+    color: '#148F2C',
+  },
   closeCircle: {
     width: 34,
     height: 34,
@@ -500,10 +613,25 @@ const styles = StyleSheet.create({
     color: '#506761',
     textAlign: 'center',
     marginTop: 6,
-    marginBottom: 10,
+    marginBottom: 12,
+  },
+  dotsRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 8,
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#CBD5E1',
+  },
+  dotActive: {
+    width: 20,
+    backgroundColor: '#148F2C',
   },
   dismissBtn: {
-    paddingVertical: 12,
+    paddingVertical: 10,
     paddingHorizontal: 20,
     marginTop: 4,
   },

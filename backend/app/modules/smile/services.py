@@ -6,14 +6,15 @@ from app.modules.smile import repository
 from app.modules.smile.accounts import initials
 from app.modules.smile.schemas import (
     Achievement,
-    BonusEntry,
     CashPoint,
     Dashboard,
     League,
     Notification,
     Payment,
     Profile,
-    StreakMilestone,
+    Reward,
+    StreakReward,
+    Trial,
     TrustSettings,
 )
 
@@ -27,14 +28,60 @@ DEMO_MEMBERS = [
     ("ilya", "Илья Р.", "ИР", "#D7E9FC", 10),
     ("yulia", "Юлия М.", "ЮМ", "#F8E0E2", 9),
 ]
+# id, название, описание, показатель, цель
+ACHIEVEMENTS = [
+    ("first-smile", "Первая улыбка", "Оплатите покупку улыбкой", "smiles", 1),
+    ("ten-smiles", "Улыбка в привычку", "Совершите 10 оплат улыбкой", "smiles", 10),
+    ("streak-3", "Три дня подряд", "Платите улыбкой 3 дня подряд", "streak", 3),
+    ("streak-7", "Неделя улыбок", "Платите улыбкой 7 дней подряд", "streak", 7),
+    ("five-shops", "Исследователь", "Оплатите улыбкой в 5 разных местах", "shops", 5),
+    ("challenge", "Покоритель недели", "Получите награды за все испытания недели", "claims", 1),
+]
+# id: название, описание, ключ конфига, награда по умолчанию
+TRIALS = {
+    "share": ("Доля улыбок", "Оплатите улыбкой 70% покупок за 7 дней, минимум 5 раз", "trial_share", 50),
+    "five-smiles": ("Пять улыбок", "Совершите 5 покупок улыбкой от 150 ₽ за 7 дней", "trial_five", 100),
+}
+# дней подряд: (ключ конфига, награда по умолчанию)
+STREAK_SPECS = [
+    (3, "streak_3", 15),
+    (10, "streak_10", 40),
+    (30, "streak_30", 100),
+    (100, "streak_100", 1000),
+]
+LEAGUE_REWARD_TIERS = [
+    (1, 1, 2000),
+    (2, 2, 1200),
+    (3, 3, 800),
+    (4, 10, 100),
+    (11, 20, 70),
+    (21, 50, 50),
+    (51, 100, 30),
+    (101, 10**9, 10),
+]
 SYNTHETIC_NAMES = [
     "Алексей", "Нина", "Андрей", "Светлана", "Тимур", "Ирина", "Павел",
     "Полина", "Олег", "София", "Сергей", "Ольга", "Виктор", "Вера",
 ]
 
 
+def as_dt(value) -> datetime:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=MOSCOW)
+    dt = datetime.fromisoformat(str(value))
+    return dt if dt.tzinfo else dt.replace(tzinfo=MOSCOW)
+
+
+def as_date(value) -> date:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return date.fromisoformat(str(value)[:10])
+
+
 def local_day(moment):
-    return moment.astimezone(MOSCOW).date()
+    return as_dt(moment).astimezone(MOSCOW).date()
 
 
 def streak_length(days, today):
@@ -46,96 +93,114 @@ def streak_length(days, today):
     return streak
 
 
+def best_streak(days):
+    return max((streak_length(days, day) for day in days), default=0)
+
+
+def achievements(rows, claims):
+    smiling = [row for row in rows if row["method"] == "smile"]
+    stats = {
+        "smiles": len(smiling),
+        "streak": best_streak({local_day(row["paid_at"]) for row in smiling}),
+        "shops": len({row["shop"] for row in smiling}),
+        "claims": claims,
+    }
+    return [
+        Achievement(
+            id=key,
+            title=title,
+            description=description,
+            target=target,
+            progress=min(stats[metric], target),
+            earned=stats[metric] >= target,
+        )
+        for key, title, description, metric, target in ACHIEVEMENTS
+    ]
+
+
+def trials(total, smiles, qualified, claimed, config=None):
+    cfg = config or {}
+    share_target = max(5, -(-7 * total // 10))
+    progress = {"share": (smiles, share_target), "five-smiles": (qualified, 5)}
+    result = []
+    for key, (title, description, cfg_key, default_bonus) in TRIALS.items():
+        value, target = progress[key]
+        received = key in claimed
+        bonus = int(cfg.get(cfg_key, default_bonus))
+        result.append(
+            Trial(
+                id=key,
+                title=title,
+                description=description,
+                bonus=bonus,
+                target=target,
+                progress=min(value, target),
+                done=received or value >= target,
+                claimed=received,
+            )
+        )
+    return result
+
+
+def streak_rewards(current, best, claimed, config=None):
+    cfg = config or {}
+    return [
+        StreakReward(
+            days=days,
+            bonus=int(cfg.get(cfg_key, default_bonus)),
+            done=best >= days,
+            claimed=days in claimed,
+            progress=days if best >= days else current,
+        )
+        for days, cfg_key, default_bonus in STREAK_SPECS
+    ]
+
+
+def reward_history(trial_rows, streak_rows, ledger_rows=None):
+    rewards = [
+        Reward(
+            id=f"{as_date(row['week_start'])}-{row['trial']}",
+            title=f"Испытание «{TRIALS[row['trial']][0]}»",
+            bonus=int(row["bonus"]),
+            claimedAt=as_dt(row["claimed_at"]),
+        )
+        for row in trial_rows
+    ]
+    rewards += [
+        Reward(
+            id=f"streak-{row['days']}",
+            title=f"Серия: {row['days']} {'дня' if row['days'] == 3 else 'дней'}",
+            bonus=int(row["bonus"]),
+            claimedAt=as_dt(row["claimed_at"]),
+        )
+        for row in streak_rows
+    ]
+    for row in ledger_rows or []:
+        if row["status"] == "credited" and int(row["amount"]) != 0:
+            rewards.append(
+                Reward(
+                    id=str(row["id"]),
+                    title=row["title"],
+                    bonus=int(row["amount"]),
+                    claimedAt=as_dt(row["created_at"]),
+                )
+            )
+    return sorted(rewards, key=lambda reward: reward.claimedAt, reverse=True)
+
+
+def expected_league_reward(rank: int, points: int) -> tuple[int, str | None]:
+    if points <= 0 or rank < 1:
+        return 0, None
+    for low, high, bonus in LEAGUE_REWARD_TIERS:
+        if low <= rank <= high:
+            formatted = f"{bonus:,}".replace(",", " ")
+            return bonus, f"+{formatted} Спасибо"
+    return 0, None
+
+
 def week_key(now):
     today = local_day(now)
     return today - timedelta(days=today.weekday())
-
-
-def format_bonus_short(hundredths: int) -> str:
-    if hundredths <= 0:
-        return "Старт"
-    if hundredths % 100 == 0:
-        val = f"{hundredths // 100:,}".replace(",", " ")
-    else:
-        val = f"{hundredths / 100:,.2f}".replace(",", " ").replace(".", ",")
-    return f"+{val}"
-
-
-def build_streak_milestones(streak: int, claimed: set[int], config: dict[str, int]) -> list[StreakMilestone]:
-    r3 = config.get("streak_3_bonuses", 3000)
-    r5 = config.get("streak_5_bonuses", 2000)
-    r7 = config.get("streak_7_bonuses", 4000)
-    specs = [
-        (1, "1 дн", 0, "Старт"),
-        (3, "3 дн", r3, format_bonus_short(r3)),
-        (5, "5 дн", r5, f"{format_bonus_short(r5)} · ×2"),
-        (7, "7 дн", r7, format_bonus_short(r7)),
-    ]
-    milestones: list[StreakMilestone] = []
-    for days, label, reward, rlabel in specs:
-        reached = streak >= days
-        is_claimed = days in claimed
-        can_claim = days > 1 and reached and not is_claimed and reward > 0
-        milestones.append(
-            StreakMilestone(
-                days=days,
-                label=label,
-                rewardBonuses=reward,
-                rewardLabel=rlabel,
-                reached=reached,
-                claimed=is_claimed,
-                canClaim=can_claim,
-            )
-        )
-    return milestones
-
-
-def build_achievements(all_rows, streak: int, challenge_claimed: bool, claimed_codes: set[str]) -> list[Achievement]:
-    all_smiles = [r for r in all_rows if r["method"] == "smile"]
-    unique_shops = len({r["shop"] for r in all_smiles})
-    lucky_wins = sum(1 for r in all_smiles if r.get("pending", 0) > 0)
-
-    specs = [
-        ("first_smile", "Первая улыбка", "Оплатите покупку улыбкой", "smile", min(len(all_smiles), 1), 1, 1500),
-        ("streak_3", "Разгон 3 дня", "Оплачивайте улыбкой 3 дня подряд", "fire", min(streak, 3), 3, 2000),
-        ("streak_5", "Пять дней", "Удержите серию 5 дней подряд", "fire", min(streak, 5), 5, 3500),
-        ("week_champ", "Чемпион недели", "Выполните челлендж 7 дней", "trophy", 1 if challenge_claimed else 0, 1, 5000),
-        ("explorer_3", "Знаток касс", "Улыбнитесь в 3 разных местах", "bolt", min(unique_shops, 3), 3, 2500),
-        ("lucky_winner", "Счастливчик", "Получите Счастливый чек", "gift", min(lucky_wins, 1), 1, 3000),
-    ]
-    items: list[Achievement] = []
-    for code, title, desc, icon, progress, target, reward in specs:
-        unlocked = progress >= target
-        items.append(
-            Achievement(
-                code=code,
-                title=title,
-                description=desc,
-                icon=icon,
-                progress=progress,
-                target=target,
-                unlocked=unlocked,
-                claimed=code in claimed_codes,
-                rewardBonuses=reward,
-            )
-        )
-    return items
-
-
-def expected_league_reward(rank: int, prize_pool: int) -> tuple[int, str | None]:
-    if rank == 1:
-        val = round(prize_pool * 0.50)
-        return val, f"{format_bonus_short(val)} Спасибо"
-    if rank == 2:
-        val = round(prize_pool * 0.30)
-        return val, f"{format_bonus_short(val)} Спасибо"
-    if rank == 3:
-        val = round(prize_pool * 0.20)
-        return val, f"{format_bonus_short(val)} Спасибо"
-    if 4 <= rank <= 10:
-        val = 5000
-        return val, f"{format_bonus_short(val)} Спасибо"
-    return 0, None
 
 
 async def dashboard(db, account_id, now=None):
@@ -149,54 +214,48 @@ async def dashboard(db, account_id, now=None):
     days = {local_day(row["paid_at"]) for row in rows if row["method"] == "smile"}
     eligible = [row for row in smiling if row["amount"] >= min_check]
     qualifying_days = {local_day(row["paid_at"]) for row in eligible}
-    share_met = bool(week) and 10 * len(smiling) >= 7 * len(week)
-    claimed = await repository.claimed_this_week(db, account_id, week_key(now))
+    rewards = await repository.trial_rewards(db, account_id)
+    streak_claims = await repository.streak_rewards(db, account_id)
+    ledger_rows = await repository.bonus_ledger(db, account_id)
+    meta = await repository.account_meta(db, account_id)
+
     streak = streak_length(days, today)
+    wk = week_key(now)
+    claimed_trials = {row["trial"] for row in rewards if as_date(row["week_start"]) == wk}
+    claimed = await repository.claimed_this_week(db, account_id, wk)
     multiplier = 3 if claimed else (2 if streak_length(qualifying_days, today) >= 3 else 1)
 
-    meta = await repository.account_meta(db, account_id)
-    s_claims = await repository.claimed_streaks(db, account_id)
-    a_claims = await repository.claimed_achievements(db, account_id)
-    ledger_rows = await repository.bonus_ledger(db, account_id)
+    total_balance = max(
+        0,
+        sum(int(row["bonus"]) for row in [*rewards, *streak_claims]) + int(meta["bonus_adjustment"]),
+    )
     pending_total = sum(int(row["pending"] or 0) for row in rows)
 
     return Dashboard(
         smiles=len(smiling),
         total=len(week),
-        percent=round(100 * len(smiling) / len(week)) if week else 0,
         qualified=len(eligible),
         streak=streak,
+        percent=round(100 * len(smiling) / len(week)) if week else 0,
         multiplier=multiplier,
-        shareMet=share_met,
         challengeClaimed=claimed,
-        canClaim=share_met and len(eligible) >= 5 and not claimed,
+        trials=trials(len(week), len(smiling), len(eligible), claimed_trials, cfg),
+        streakRewards=streak_rewards(streak, best_streak(days), {int(row["days"]) for row in streak_claims}, cfg),
+        rewards=reward_history(rewards, streak_claims, ledger_rows),
+        balance=total_balance,
         history=[
             Payment(
                 id=row["id"],
                 shop=row["shop"],
-                amount=row["amount"],
+                amount=int(row["amount"]),
                 method=row["method"],
-                paidAt=row["paid_at"],
-                pending=row["pending"],
+                paidAt=as_dt(row["paid_at"]),
+                pending=int(row["pending"] or 0),
             )
             for row in rows[:30]
         ],
-        bonusBalance=int(meta["bonus_balance"]),
+        achievements=achievements(rows, await repository.total_claims(db, account_id)),
         pendingBonuses=pending_total,
-        streakMilestones=build_streak_milestones(streak, s_claims, cfg),
-        achievements=build_achievements(rows, streak, claimed, a_claims),
-        bonusLedger=[
-            BonusEntry(
-                id=r["id"],
-                kind=r["kind"],
-                title=r["title"],
-                subtitle=r["subtitle"],
-                amount=r["amount"],
-                status=r["status"],
-                createdAt=r["created_at"],
-            )
-            for r in ledger_rows
-        ],
         trust=TrustSettings(
             noPinLimit=int(meta["no_pin_limit"]),
             smilePaused=bool(meta["smile_paused"]),
@@ -231,7 +290,7 @@ def eligible_season_payments(rows, start, min_check=MIN_PAYMENT):
     daily, by_shop = Counter(), Counter()
     count = 0
     for row in reversed(rows):
-        if row["paid_at"] < start or row["method"] != "smile" or row["amount"] < min_check:
+        if as_dt(row["paid_at"]) < start or row["method"] != "smile" or row["amount"] < min_check:
             continue
         day = local_day(row["paid_at"])
         key = (day, row["shop"])
@@ -246,12 +305,10 @@ async def league(db, account_id):
     now = datetime.now(MOSCOW)
     start, end = season_window(now)
     cfg = await repository.get_config(db)
-    prize_pool = cfg.get("league_pool_bonuses", 250000)
     min_check = cfg.get("min_check_kopeks", MIN_PAYMENT)
-
     rows_by_account = defaultdict(list)
     for row in await repository.season_payments(db, start, now):
-        rows_by_account[row["account_id"]].append(row)
+        rows_by_account[str(row["account_id"])].append(row)
     wins = await repository.season_claims(db, start, end)
     status = await dashboard(db, account_id, now)
 
@@ -272,14 +329,15 @@ async def league(db, account_id):
                 points=max(0, 400 - (index // 9) * POINTS),
             )
         )
+    acc_str = str(account_id)
     for record in await repository.league_accounts(db):
-        key = record["id"]
+        key = str(record["id"])
         earned = eligible_season_payments(rows_by_account[key], start, min_check=min_check) + wins.get(key, 0)
         name = record["name"]
-        is_me = key == account_id
+        is_me = key == acc_str
         members.append(
             Profile(
-                id=str(key),
+                id=key,
                 name=name,
                 initials=initials(name),
                 color="#CFE9D3",
@@ -290,19 +348,17 @@ async def league(db, account_id):
                 streak=status.streak if is_me else None,
                 smiles=status.smiles if is_me else None,
                 multiplier=status.multiplier if is_me else None,
-                bonusBalance=status.bonusBalance if is_me else None,
+                balance=status.balance if is_me else None,
                 isAdmin=bool(record.get("is_admin", False)) if is_me else False,
             )
         )
     members.sort(key=lambda member: (-member.points, member.id))
     for position, member in enumerate(members, 1):
         member.rank = position
-        reward_val, reward_label = expected_league_reward(position, prize_pool)
+        reward_val, reward_label = expected_league_reward(position, member.points)
         member.expectedReward = reward_val
         member.expectedRewardLabel = reward_label
-
-    top_rewards = [round(prize_pool * 0.50), round(prize_pool * 0.30), round(prize_pool * 0.20)]
-    return League(members=members, size=len(members), endsAt=end, prizePool=prize_pool, topRewards=top_rewards)
+    return League(members=members, size=len(members), endsAt=end)
 
 
 async def cashpoints(db, include_inactive: bool = False) -> list[CashPoint]:

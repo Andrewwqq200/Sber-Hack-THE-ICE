@@ -21,7 +21,7 @@ import {
   adminToggleUserAdmin,
   adminUpdateCashpoint,
   adminUpdateConfig,
-  formatBonuses,
+  formatPending,
   loadAdminCashpoints,
   loadAdminOverview,
   loadAdminUsers,
@@ -56,11 +56,13 @@ export default function AdminScreen() {
   const [cpLon, setCpLon] = useState('129.7335');
   const [cpLat, setCpLat] = useState('62.0281');
 
-  // Config inputs (stored in whole bonuses / rubles for simplicity)
-  const [cfg3, setCfg3] = useState('30');
-  const [cfg5, setCfg5] = useState('20');
-  const [cfg7, setCfg7] = useState('40');
-  const [cfgPool, setCfgPool] = useState('2500');
+  // Config inputs (whole Спасибо / rubles)
+  const [cfg3, setCfg3] = useState('15');
+  const [cfg10, setCfg10] = useState('40');
+  const [cfg30, setCfg30] = useState('100');
+  const [cfg100, setCfg100] = useState('1000');
+  const [cfgShare, setCfgShare] = useState('50');
+  const [cfgFive, setCfgFive] = useState('100');
   const [cfgMinRub, setCfgMinRub] = useState('150');
 
   const applyOverviewData = useCallback((ov: AdminOverview, us: AdminUserRow[], cps: CashPoint[]) => {
@@ -68,10 +70,12 @@ export default function AdminScreen() {
     setOverview(ov);
     setUsers(us);
     setCashpoints(cps);
-    setCfg3(String(Math.round((ov.config.streak_3_bonuses ?? 3000) / 100)));
-    setCfg5(String(Math.round((ov.config.streak_5_bonuses ?? 2000) / 100)));
-    setCfg7(String(Math.round((ov.config.streak_7_bonuses ?? 4000) / 100)));
-    setCfgPool(String(Math.round((ov.config.league_pool_bonuses ?? 250000) / 100)));
+    setCfg3(String(ov.config.streak_3 ?? 15));
+    setCfg10(String(ov.config.streak_10 ?? 40));
+    setCfg30(String(ov.config.streak_30 ?? 100));
+    setCfg100(String(ov.config.streak_100 ?? 1000));
+    setCfgShare(String(ov.config.trial_share ?? 50));
+    setCfgFive(String(ov.config.trial_five ?? 100));
     setCfgMinRub(String(Math.round((ov.config.min_check_kopeks ?? 15000) / 100)));
   }, []);
 
@@ -210,11 +214,11 @@ export default function AdminScreen() {
                     <Text style={styles.kpiLabel}>Активных серий</Text>
                   </View>
                   <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{formatBonuses(overview.totalBonusBalance)}</Text>
+                    <Text style={styles.kpiVal}>{overview.totalBonusBalance.toLocaleString('ru-RU')}</Text>
                     <Text style={styles.kpiLabel}>Баланс Спасибо</Text>
                   </View>
                   <View style={styles.kpiCard}>
-                    <Text style={styles.kpiVal}>{formatBonuses(overview.totalPendingBonuses)}</Text>
+                    <Text style={styles.kpiVal}>{formatPending(overview.totalPendingBonuses)}</Text>
                     <Text style={styles.kpiLabel}>В холде 14 дн.</Text>
                   </View>
                 </View>
@@ -222,7 +226,7 @@ export default function AdminScreen() {
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>Быстрый сброс демо</Text>
                   <Text style={styles.cardSub}>
-                    Вернёт исходные чеки, серии и балансы для Марины и Артёма перед презентацией.
+                    Вернёт исходные чеки, серии, испытания и балансы Марины и Артёма.
                   </Text>
                   <ButtonLink
                     title="Сбросить демо-данные"
@@ -248,7 +252,7 @@ export default function AdminScreen() {
                         </Text>
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.bonusVal}>{formatBonuses(u.bonusBalance)} Спасибо</Text>
+                        <Text style={styles.bonusVal}>{u.balance.toLocaleString('ru-RU')} Спасибо</Text>
                         {u.smilePaused && <Text style={styles.pausedTag}>Пауза</Text>}
                       </View>
                     </View>
@@ -466,20 +470,26 @@ export default function AdminScreen() {
               </View>
             ) : (
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>Награды за серию и лигу</Text>
-                <Text style={styles.cardSub}>Значения указываются в бонусах Спасибо и рублях</Text>
+                <Text style={styles.cardTitle}>Награды за серию и испытания</Text>
+                <Text style={styles.cardSub}>Значения в целых бонусах Спасибо и рублях</Text>
 
                 <Text style={styles.fieldLabel}>Серия 3 дня (Спасибо)</Text>
                 <TextInput value={cfg3} onChangeText={setCfg3} keyboardType="numeric" style={styles.input} />
 
-                <Text style={styles.fieldLabel}>Серия 5 дней (Спасибо)</Text>
-                <TextInput value={cfg5} onChangeText={setCfg5} keyboardType="numeric" style={styles.input} />
+                <Text style={styles.fieldLabel}>Серия 10 дней (Спасибо)</Text>
+                <TextInput value={cfg10} onChangeText={setCfg10} keyboardType="numeric" style={styles.input} />
 
-                <Text style={styles.fieldLabel}>Серия 7 дней (Спасибо)</Text>
-                <TextInput value={cfg7} onChangeText={setCfg7} keyboardType="numeric" style={styles.input} />
+                <Text style={styles.fieldLabel}>Серия 30 дней (Спасибо)</Text>
+                <TextInput value={cfg30} onChangeText={setCfg30} keyboardType="numeric" style={styles.input} />
 
-                <Text style={styles.fieldLabel}>Призовой фонд лиги (Спасибо)</Text>
-                <TextInput value={cfgPool} onChangeText={setCfgPool} keyboardType="numeric" style={styles.input} />
+                <Text style={styles.fieldLabel}>Серия 100 дней (Спасибо)</Text>
+                <TextInput value={cfg100} onChangeText={setCfg100} keyboardType="numeric" style={styles.input} />
+
+                <Text style={styles.fieldLabel}>Испытание «Доля улыбок» (Спасибо)</Text>
+                <TextInput value={cfgShare} onChangeText={setCfgShare} keyboardType="numeric" style={styles.input} />
+
+                <Text style={styles.fieldLabel}>Испытание «Пять улыбок» (Спасибо)</Text>
+                <TextInput value={cfgFive} onChangeText={setCfgFive} keyboardType="numeric" style={styles.input} />
 
                 <Text style={styles.fieldLabel}>Минимальный чек в зачёт (₽)</Text>
                 <TextInput value={cfgMinRub} onChangeText={setCfgMinRub} keyboardType="numeric" style={styles.input} />
@@ -491,10 +501,12 @@ export default function AdminScreen() {
                     void runAdminAction(
                       () =>
                         adminUpdateConfig({
-                          streak_3_bonuses: (Number.parseInt(cfg3, 10) || 0) * 100,
-                          streak_5_bonuses: (Number.parseInt(cfg5, 10) || 0) * 100,
-                          streak_7_bonuses: (Number.parseInt(cfg7, 10) || 0) * 100,
-                          league_pool_bonuses: Math.max(100, Number.parseInt(cfgPool, 10) || 2500) * 100,
+                          streak_3: Number.parseInt(cfg3, 10) || 15,
+                          streak_10: Number.parseInt(cfg10, 10) || 40,
+                          streak_30: Number.parseInt(cfg30, 10) || 100,
+                          streak_100: Number.parseInt(cfg100, 10) || 1000,
+                          trial_share: Number.parseInt(cfgShare, 10) || 50,
+                          trial_five: Number.parseInt(cfgFive, 10) || 100,
                           min_check_kopeks: Math.max(10, Number.parseInt(cfgMinRub, 10) || 150) * 100,
                         }).then(() => undefined),
                       'Настройки экономики сохранены'
@@ -519,70 +531,27 @@ const styles = StyleSheet.create({
   scrollContent: { paddingHorizontal: 16, paddingBottom: 40 },
   inner: { maxWidth: 900, width: '100%', alignSelf: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8, marginBottom: 14 },
-  backBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  backBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   backArrow: { fontFamily: 'OpenSans_700Bold', fontSize: 24, color: green, marginTop: -2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontFamily: 'OpenSans_700Bold', fontSize: 24, color: dark },
-  adminBadge: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
+  adminBadge: { backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
   adminBadgeText: { fontFamily: 'OpenSans_700Bold', fontSize: 10, color: '#B45309' },
   subtitle: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#506761' },
-  refreshBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  refreshBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   refreshText: { fontFamily: 'OpenSans_700Bold', fontSize: 18, color: green },
 
-  successBanner: {
-    backgroundColor: '#DCFCE7',
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 12,
-  },
+  successBanner: { backgroundColor: '#DCFCE7', borderRadius: 14, padding: 12, marginBottom: 12 },
   successText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#14532D' },
-  errorBanner: {
-    backgroundColor: '#FEE2E2',
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 12,
-  },
+  errorBanner: { backgroundColor: '#FEE2E2', borderRadius: 14, padding: 12, marginBottom: 12 },
   errorText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#991B1B' },
 
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  kpiCard: {
-    flexBasis: '48%',
-    flexGrow: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E6ECE9',
-  },
+  kpiCard: { flexBasis: '48%', flexGrow: 1, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, borderWidth: 1, borderColor: '#E6ECE9' },
   kpiVal: { fontFamily: 'OpenSans_700Bold', fontSize: 24, color: green },
   kpiLabel: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#506761', marginTop: 2 },
 
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E6ECE9',
-  },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 22, padding: 16, borderWidth: 1, borderColor: '#E6ECE9' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 16, color: dark },
   cardSub: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#506761', marginTop: 2 },
@@ -590,50 +559,17 @@ const styles = StyleSheet.create({
   pausedTag: { fontFamily: 'OpenSans_700Bold', fontSize: 11, color: '#D97706' },
 
   actionsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
-  miniBtn: {
-    backgroundColor: green,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
+  miniBtn: { backgroundColor: green, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
   miniBtnText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: '#FFFFFF' },
-  miniBtnOutline: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: '#F8FAFC',
-  },
+  miniBtnOutline: { borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, backgroundColor: '#F8FAFC' },
   miniBtnOutlineText: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12, color: dark },
 
-  input: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginTop: 8,
-    fontFamily: 'OpenSans_400Regular',
-    color: dark,
-    backgroundColor: '#F8FAFC',
-  },
+  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginTop: 8, fontFamily: 'OpenSans_400Regular', color: dark, backgroundColor: '#F8FAFC' },
   fieldLabel: { fontFamily: 'OpenSans_600SemiBold', fontSize: 13, color: dark, marginTop: 12 },
   catRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  catChip: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-  },
+  catChip: { flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center' },
   catChipActive: { backgroundColor: green },
   catChipText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark },
-  deleteBtn: {
-    backgroundColor: '#FEE2E2',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
+  deleteBtn: { backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 },
   deleteText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: '#B91C1C' },
 });

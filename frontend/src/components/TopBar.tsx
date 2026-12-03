@@ -1,21 +1,20 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { formatBonuses } from '@/api/home';
 import { useSession } from '@/services/session';
 import { GlowingAvatar, SmileBrandIcon, SpasiboLogo, hapticTap } from './AnimatedPrimitives';
 
 export function TopBar({
-  bonusBalance,
+  balance,
   multiplier,
   hasPending,
 }: {
-  bonusBalance?: number;
+  balance?: number;
   multiplier?: number;
   hasPending?: boolean;
 }) {
   const { account, stats } = useSession();
-  const displayBalance = bonusBalance ?? stats.bonusBalance;
+  const displayBalance = balance ?? stats.balance;
   const displayMult = multiplier ?? stats.multiplier;
   const showDot = hasPending ?? (stats.pendingBonuses > 0 || stats.hasClaimableReward);
 
@@ -36,16 +35,16 @@ export function TopBar({
       <View style={styles.rightRow}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Баланс бонусов Спасибо"
+          accessibilityLabel={`Баланс бонусов «Спасибо»: ${displayBalance}`}
           onPress={() => {
             hapticTap('light');
             router.navigate('/bonuses');
           }}
           style={({ pressed }) => [styles.balancePill, pressed && styles.pressed]}
         >
-          <SpasiboLogo size={22} />
+          <SpasiboLogo size={24} />
           <View style={styles.balanceTextWrap}>
-            <Text style={styles.balanceValue}>{formatBonuses(displayBalance)}</Text>
+            <Text style={styles.balanceValue}>{displayBalance.toLocaleString('ru-RU')}</Text>
             <Text style={styles.balanceSub}>Спасибо</Text>
           </View>
           {showDot && <View style={styles.notifyDot} />}
@@ -99,8 +98,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingVertical: 5,
+    paddingHorizontal: 11,
     borderRadius: 22,
     gap: 8,
     shadowColor: '#0D3B2E',
@@ -114,8 +113,8 @@ const styles = StyleSheet.create({
   },
   balanceValue: {
     fontFamily: 'OpenSans_700Bold',
-    fontSize: 14,
-    lineHeight: 16,
+    fontSize: 15,
+    lineHeight: 17,
     color: '#102B25',
   },
   balanceSub: {
