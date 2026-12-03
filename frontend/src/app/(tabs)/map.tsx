@@ -197,7 +197,8 @@ function InteractiveVectorMap({
           >
             <Image
               source={categoryIcon(pt.category)}
-              style={[s.pinIcon, active && { tintColor: '#FFFFFF' }]}
+              style={s.pinIcon}
+              tintColor={active ? '#FFFFFF' : undefined}
               contentFit="contain"
             />
           </Pressable>

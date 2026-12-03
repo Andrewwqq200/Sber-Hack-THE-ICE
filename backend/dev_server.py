@@ -148,5 +148,6 @@ if DIST_DIR.exists():
 if __name__ == "__main__":
     reset_flag = "--reset-demo" in sys.argv
     asyncio.run(init_local_db(reset=reset_flag))
+    host = os.getenv("SMILE_DEV_HOST", "0.0.0.0")
     port = int(os.getenv("SMILE_DEV_PORT", "8280"))
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")
+    uvicorn.run(app, host=host, port=port, log_level="info")
