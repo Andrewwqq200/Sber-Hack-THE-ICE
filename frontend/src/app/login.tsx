@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 
+import { FadeInItem, SmileBrandIcon } from '@/components/Motion';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import { useSession } from '@/services/session';
@@ -42,80 +42,86 @@ export default function LoginScreen() {
     <SafeAreaView style={styles.screen}>
       <GradientCard />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <View style={styles.brandRow}>
-          <View style={styles.logoBox}>
-            <Image source={require('@/assets/icons/svgs/verity.svg')} style={{ width: 28, height: 28 }} contentFit="contain" />
+        <FadeInItem delay={0}>
+          <View style={styles.brandRow}>
+            <View style={styles.logoBox}>
+              <SmileBrandIcon size={28} />
+            </View>
+            <View>
+              <Text style={styles.title}>СберУлыбка</Text>
+              <Text style={styles.sub}>Серии оплат, бонусы Спасибо и лига</Text>
+            </View>
           </View>
-          <View>
-            <Text style={styles.title}>СберУлыбка</Text>
-            <Text style={styles.sub}>Серии оплат, бонусы Спасибо и лига</Text>
+        </FadeInItem>
+
+        <FadeInItem delay={60}>
+          <View style={styles.card}>
+            <Text style={styles.heading}>{signup ? 'Новый аккаунт' : 'Вход'}</Text>
+            {signup && (
+              <>
+                <Text style={styles.label}>Имя</Text>
+                <TextInput
+                  accessibilityLabel="Имя"
+                  placeholder="Например, Анна К."
+                  style={styles.input}
+                  value={name}
+                  onChangeText={setName}
+                  maxLength={60}
+                />
+              </>
+            )}
+            <Text style={styles.label}>Логин</Text>
+            <TextInput
+              accessibilityLabel="Логин"
+              placeholder="latinskie_bukvy"
+              style={styles.input}
+              value={login}
+              onChangeText={setLogin}
+              maxLength={32}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <Text style={styles.label}>Пароль</Text>
+            <TextInput
+              accessibilityLabel="Пароль"
+              placeholder="От 8 символов"
+              style={styles.input}
+              value={password}
+              onChangeText={setPassword}
+              maxLength={96}
+              secureTextEntry
+            />
+            {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+            <ButtonLink title={signup ? 'Создать и войти' : 'Войти'} loading={busy} onPress={() => submit()} />
+            <ButtonLink
+              title={signup ? 'У меня уже есть аккаунт' : 'Создать аккаунт'}
+              variant="outline"
+              disabled={busy}
+              onPress={() => {
+                setSignup((value) => !value);
+                setError('');
+              }}
+            />
           </View>
-        </View>
+        </FadeInItem>
 
-        <View style={styles.card}>
-          <Text style={styles.heading}>{signup ? 'Новый аккаунт' : 'Вход'}</Text>
-          {signup && (
-            <>
-              <Text style={styles.label}>Имя</Text>
-              <TextInput
-                accessibilityLabel="Имя"
-                placeholder="Например, Анна К."
-                style={styles.input}
-                value={name}
-                onChangeText={setName}
-                maxLength={60}
-              />
-            </>
-          )}
-          <Text style={styles.label}>Логин</Text>
-          <TextInput
-            accessibilityLabel="Логин"
-            placeholder="latinskie_bukvy"
-            style={styles.input}
-            value={login}
-            onChangeText={setLogin}
-            maxLength={32}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <Text style={styles.label}>Пароль</Text>
-          <TextInput
-            accessibilityLabel="Пароль"
-            placeholder="От 8 символов"
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            maxLength={96}
-            secureTextEntry
-          />
-          {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-          <ButtonLink title={signup ? 'Создать и войти' : 'Войти'} loading={busy} onPress={() => submit()} />
-          <ButtonLink
-            title={signup ? 'У меня уже есть аккаунт' : 'Создать аккаунт'}
-            variant="outline"
-            disabled={busy}
-            onPress={() => {
-              setSignup((value) => !value);
-              setError('');
-            }}
-          />
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.heading}>Быстрый демо-вход</Text>
-          <ButtonLink
-            title="Войти как Марина (Админ)"
-            variant="outline"
-            disabled={busy}
-            onPress={() => submit('marina')}
-          />
-          <ButtonLink
-            title="Войти как Артём"
-            variant="outline"
-            disabled={busy}
-            onPress={() => submit('artem')}
-          />
-        </View>
+        <FadeInItem delay={120}>
+          <View style={styles.card}>
+            <Text style={styles.heading}>Быстрый демо-вход</Text>
+            <ButtonLink
+              title="Войти как Марина (Админ)"
+              variant="outline"
+              disabled={busy}
+              onPress={() => submit('marina')}
+            />
+            <ButtonLink
+              title="Войти как Артём"
+              variant="outline"
+              disabled={busy}
+              onPress={() => submit('artem')}
+            />
+          </View>
+        </FadeInItem>
       </ScrollView>
     </SafeAreaView>
   );

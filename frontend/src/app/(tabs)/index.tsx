@@ -6,6 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 
 import { ThemedView } from '@/components/themed-view';
 import { Avatar, DetailSheet } from '@/components/demo-ui';
+import { FadeInItem } from '@/components/Motion';
 import { SpasiboBadge } from '@/components/spasibo-badge';
 import { useSession } from '@/services/session';
 import { showSystemNotice } from '@/services/notifications';
@@ -199,99 +200,105 @@ export default function HomeScreen() {
           </View>
 
           {/* Доля улыбок за неделю */}
-          <View style={styles.mainContainer}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.containerTitle}>Доля улыбок за неделю</Text>
-              <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                <ProgressCircle valueText={home.percent + '%'} progress={home.percent / 100} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{home.smiles} из {home.total} оплат</Text>
-                  <View style={styles.badgesRow}>
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel="Открыть серию оплат"
-                      style={styles.badge}
-                      onPress={() => router.push('/streak')}
-                    >
-                      <Image source={require('@/assets/icons/svgs/fire.svg')} style={styles.badgeIcon} contentFit="contain" />
-                      <Text style={styles.badgeText}>Серия · {home.streak} дн. ›</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel="Открыть испытания и множитель"
-                      style={styles.badge}
-                      onPress={() => router.push('/trials')}
-                    >
-                      <Image source={require('@/assets/icons/svgs/bolt.svg')} style={styles.badgeIcon} contentFit="contain" />
-                      <Text style={styles.badgeText}>
-                        Шанс ×{home.multiplier} · {(0.5 * home.multiplier).toFixed(2).replace('.', ',')}% ›
-                      </Text>
-                    </TouchableOpacity>
+          <FadeInItem delay={0}>
+            <View style={styles.mainContainer}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.containerTitle}>Доля улыбок за неделю</Text>
+                <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                  <ProgressCircle valueText={home.percent + '%'} progress={home.percent / 100} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.title}>{home.smiles} из {home.total} оплат</Text>
+                    <View style={styles.badgesRow}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Открыть серию оплат"
+                        style={styles.badge}
+                        onPress={() => router.push('/streak')}
+                      >
+                        <Image source={require('@/assets/icons/svgs/fire.svg')} style={styles.badgeIcon} contentFit="contain" />
+                        <Text style={styles.badgeText}>Серия · {home.streak} дн. ›</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Открыть испытания и множитель"
+                        style={styles.badge}
+                        onPress={() => router.push('/trials')}
+                      >
+                        <Image source={require('@/assets/icons/svgs/bolt.svg')} style={styles.badgeIcon} contentFit="contain" />
+                        <Text style={styles.badgeText}>
+                          Шанс ×{home.multiplier} · {(0.5 * home.multiplier).toFixed(2).replace('.', ',')}% ›
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 </View>
-              </View>
 
-              <ButtonLink
-                title="Найти кассу рядом"
-                variant="primary"
-                onPress={() => router.push('/map')}
-                style={{ width: '100%' }}
-              />
+                <ButtonLink
+                  title="Найти кассу рядом"
+                  variant="primary"
+                  onPress={() => router.push('/map')}
+                  style={{ width: '100%' }}
+                />
+              </View>
             </View>
-          </View>
+          </FadeInItem>
 
           {/* Серия, испытания и достижения */}
-          <LinkCard
-            icon={require('@/assets/icons/svgs/fire.svg')}
-            title="Серия"
-            subtitle={streakLabel}
-            onPress={() => router.push('/streak')}
-          />
-          <LinkCard
-            icon={require('@/assets/icons/svgs/target.svg')}
-            title="Испытания"
-            subtitle={`Выполнено ${home.trials.filter((item) => item.done).length} из ${home.trials.length}`}
-            reward={home.trials.reduce((sum, item) => (item.claimed ? sum : sum + item.bonus), 0)}
-            onPress={() => router.push('/trials')}
-          />
-          <LinkCard
-            icon={require('@/assets/icons/svgs/cup.svg')}
-            title="Достижения"
-            subtitle={`Получено ${home.achievements.filter((item) => item.earned).length} из ${home.achievements.length}`}
-            onPress={() => router.push('/achievements')}
-          />
+          <FadeInItem delay={60}>
+            <LinkCard
+              icon={require('@/assets/icons/svgs/fire.svg')}
+              title="Серия"
+              subtitle={streakLabel}
+              onPress={() => router.push('/streak')}
+            />
+            <LinkCard
+              icon={require('@/assets/icons/svgs/target.svg')}
+              title="Испытания"
+              subtitle={`Выполнено ${home.trials.filter((item) => item.done).length} из ${home.trials.length}`}
+              reward={home.trials.reduce((sum, item) => (item.claimed ? sum : sum + item.bonus), 0)}
+              onPress={() => router.push('/trials')}
+            />
+            <LinkCard
+              icon={require('@/assets/icons/svgs/cup.svg')}
+              title="Достижения"
+              subtitle={`Получено ${home.achievements.filter((item) => item.earned).length} из ${home.achievements.length}`}
+              onPress={() => router.push('/achievements')}
+            />
+          </FadeInItem>
 
           {/* Счастливый чек */}
-          <View style={styles.happyCheckCard}>
-            <View style={styles.happyCheckTextCol}>
-              <Text style={[styles.cardTitle, { fontSize: 21, marginBottom: 6 }]}>Счастливый чек</Text>
-              <Text style={styles.happyCheckDesc}>
-                Верните до 2 000 бонусов{'\n'}Спасибо за одну покупку
-              </Text>
-              {home.pendingBonuses > 0 && (
-                <View style={styles.frozenPill}>
-                  <Text style={styles.frozenPillText}>
-                    Заморожено на 14 дн.: +{formatPending(home.pendingBonuses)} Спасибо
-                  </Text>
-                </View>
-              )}
-              {home.lastDraw && (
-                <Text style={styles.lastDrawText} numberOfLines={1}>
-                  Недавно: {home.lastDraw.winnerName} · +{home.lastDraw.prizeBonuses} Спасибо
+          <FadeInItem delay={120}>
+            <View style={styles.happyCheckCard}>
+              <View style={styles.happyCheckTextCol}>
+                <Text style={[styles.cardTitle, { fontSize: 21, marginBottom: 6 }]}>Счастливый чек</Text>
+                <Text style={styles.happyCheckDesc}>
+                  Верните до 2 000 бонусов{'\n'}Спасибо за одну покупку
                 </Text>
-              )}
-              <TouchableOpacity
-                style={styles.howItWorksBtn}
-                onPress={() => setDetail({ title: 'Счастливый чек', body: happyBody })}
-              >
-                <Text style={styles.boldDarkText}>Как это работает →</Text>
-              </TouchableOpacity>
-            </View>
+                {home.pendingBonuses > 0 && (
+                  <View style={styles.frozenPill}>
+                    <Text style={styles.frozenPillText}>
+                      Заморожено на 14 дн.: +{formatPending(home.pendingBonuses)} Спасибо
+                    </Text>
+                  </View>
+                )}
+                {home.lastDraw && (
+                  <Text style={styles.lastDrawText} numberOfLines={1}>
+                    Недавно: {home.lastDraw.winnerName} · +{home.lastDraw.prizeBonuses} Спасибо
+                  </Text>
+                )}
+                <TouchableOpacity
+                  style={styles.howItWorksBtn}
+                  onPress={() => setDetail({ title: 'Счастливый чек', body: happyBody })}
+                >
+                  <Text style={styles.boldDarkText}>Как это работает →</Text>
+                </TouchableOpacity>
+              </View>
 
-            <View>
-              <Image source={require('@/assets/icons/svgs/verity.svg')} style={{ width: 90, height: 74 }} contentFit="contain" />
+              <View>
+                <Image source={require('@/assets/icons/svgs/verity.svg')} style={{ width: 90, height: 74 }} contentFit="contain" />
+              </View>
             </View>
-          </View>
+          </FadeInItem>
 
           {/* История */}
           <View style={[styles.rowBetween, { marginBottom: 12, marginTop: 4 }]}>

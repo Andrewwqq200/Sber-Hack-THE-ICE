@@ -1,15 +1,20 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import type { PaymentNotice } from '../api/home';
+import { showInAppToast } from '../components/Motion';
 
 const channel = 'smile-demo-payments';
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
   }),
 });
 
 export async function showSystemNotice(notice: PaymentNotice) {
+  showInAppToast(notice);
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(channel, {
       name: 'Демооплаты СберУлыбки',
@@ -25,7 +30,8 @@ export async function showSystemNotice(notice: PaymentNotice) {
     identifier: notice.id,
     content: { title: notice.title, body: notice.body },
     trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 1,
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds: 1,
       ...(Platform.OS === 'android' ? { channelId: channel } : {}),
     },
   });

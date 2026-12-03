@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -7,7 +7,14 @@ import {
   TextStyle,
   ViewStyle,
 } from 'react-native';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { Image, ImageSource } from 'expo-image';
+import { triggerHaptic } from '@/components/Motion';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline';
 
@@ -33,48 +40,70 @@ export const ButtonLink: React.FC<ButtonProps> = ({
   textStyle,
 }) => {
   const isDisabled = disabled || loading;
+  const [isPressed, setIsPressed] = useState(false);
+  const scale = useSharedValue(1);
+
+  useEffect(() => {
+    scale.set(
+      withSpring(isPressed && !isDisabled ? 0.97 : 1, {
+        damping: 18,
+        stiffness: 260,
+        reduceMotion: ReduceMotion.Never,
+      })
+    );
+  }, [isPressed, isDisabled, scale]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
 
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ disabled: isDisabled, busy: loading }}
-      disabled={isDisabled}
-      style={({ pressed }) => [
-        styles.base,
-        styles[variant],
-        pressed && !isDisabled && styles.pressed,
-        isDisabled && styles.disabled,
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={variant === 'primary' ? '#ffffff' : '#14684D'}
-        />
-      ) : (
-        <>
-          {icon && (
-            <Image
-              source={icon}
-              style={styles.icon}
-              contentFit="contain"
-            />
-          )}
-          <Text
-            style={[
-              styles.textBase,
-              styles[`${variant}Text`],
-              textStyle,
-            ]}
-          >
-            {title}
-          </Text>
-        </>
-      )}
-    </Pressable>
+    <Animated.View style={[animStyle, style]}>
+      <Pressable
+        onPress={() => {
+          triggerHaptic('light');
+          onPress();
+        }}
+        onPressIn={() => setIsPressed(true)}
+        onPressOut={() => setIsPressed(false)}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ disabled: isDisabled, busy: loading }}
+        disabled={isDisabled}
+        style={({ pressed }) => [
+          styles.base,
+          styles[variant],
+          pressed && !isDisabled && styles.pressed,
+          isDisabled && styles.disabled,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator
+            size="small"
+            color={variant === 'primary' ? '#ffffff' : '#14684D'}
+          />
+        ) : (
+          <>
+            {icon && (
+              <Image
+                source={icon}
+                style={styles.icon}
+                contentFit="contain"
+              />
+            )}
+            <Text
+              style={[
+                styles.textBase,
+                styles[`${variant}Text`],
+                textStyle,
+              ]}
+            >
+              {title}
+            </Text>
+          </>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 };
 
@@ -89,7 +118,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     minHeight: 46,
   },
-  // Варианты оформления
   primary: {
     backgroundColor: '#148F2C',
   },
@@ -104,8 +132,7 @@ const styles = StyleSheet.create({
   },
 
   pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
+    opacity: 0.9,
   },
   disabled: {
     opacity: 0.5,

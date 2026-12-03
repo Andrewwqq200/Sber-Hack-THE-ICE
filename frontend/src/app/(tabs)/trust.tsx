@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { loadHome, updateTrust } from '@/api/home';
 import { DetailSheet } from '@/components/demo-ui';
 import { InfoList, type InfoItem } from '@/components/info-list';
+import { FadeInItem } from '@/components/Motion';
 import { ThemedView } from '@/components/themed-view';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard';
@@ -27,7 +28,7 @@ const questions: InfoItem[] = [
   {
     title: 'Что будет при возврате товара?',
     icon: require('@/assets/icons/svgs/shield.svg'),
-    body: 'Бонусы «Счастливого чека» замораживаются на 14 дней. При полном или частичном возврате они аннулируются или пересчитываются пропорционально.',
+    body: 'По правилам СберСпасибо кэшбэк за возвращённую покупку не должен уводить счёт в минус, поэтому в «СберУлыбке» мы не списываем уже зачисленные бонусы, не сбрасываем серию и не отбираем достижения. Заморозка 14 дней действует только на призы «Счастливого чека».',
   },
   {
     title: 'Когда придут бонусы?',
@@ -75,61 +76,67 @@ export default function TrustScreen() {
           <Text style={styles.title}>Доверие</Text>
 
           {/* Первая оплата улыбкой */}
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Первая оплата улыбкой</Text>
-            <View style={styles.badge}>
-              <Image source={require('@/assets/icons/svgs/clock.svg')} style={styles.badgeIcon} contentFit="contain" />
-              <Text style={styles.badgeText}>Около минуты</Text>
-            </View>
-            <ButtonLink
-              title="Открыть памятку"
-              onPress={() =>
-                setDetail({
-                  title: 'Как оплатить улыбкой',
-                  body: '1. Найдите кассу на карте.\n2. Выберите оплату улыбкой на терминале.\n3. После оплаты проверьте баланс и историю на «Главной».',
-                })
-              }
-            />
-          </View>
-
-          <Text style={styles.section}>Контроль оплаты</Text>
-          <View style={styles.listCard}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={styles.controlRow}
-              disabled={saving}
-              onPress={() => void cycleLimit()}
-            >
-              <View style={styles.iconBox}>
-                <Image source={require('@/assets/icons/svgs/lock.svg')} style={styles.icon} contentFit="contain" />
+          <FadeInItem delay={0}>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Первая оплата улыбкой</Text>
+              <View style={styles.badge}>
+                <Image source={require('@/assets/icons/svgs/clock.svg')} style={styles.badgeIcon} contentFit="contain" />
+                <Text style={styles.badgeText}>Около минуты</Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>Лимит без кода улыбки</Text>
-                <Text style={styles.muted}>Сейчас до {limit.toLocaleString('ru-RU')} ₽ · нажмите для смены</Text>
-              </View>
-              <Text style={styles.limitChip}>{limit} ₽</Text>
-            </TouchableOpacity>
-
-            <View style={[styles.controlRow, styles.divider]}>
-              <View style={styles.iconBox}>
-                <Image source={require('@/assets/icons/svgs/shield.svg')} style={styles.icon} contentFit="contain" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>Пауза оплаты улыбкой</Text>
-                <Text style={styles.muted}>{paused ? 'Оплата приостановлена' : 'Оплата доступна'}</Text>
-              </View>
-              <Switch
-                value={paused}
-                disabled={saving}
-                trackColor={{ false: '#CBD5E1', true: '#86EFAC' }}
-                thumbColor={paused ? '#148F2C' : '#F8FAFC'}
-                onValueChange={(v) => void togglePause(v)}
+              <ButtonLink
+                title="Открыть памятку"
+                onPress={() =>
+                  setDetail({
+                    title: 'Как оплатить улыбкой',
+                    body: '1. Найдите кассу на карте.\n2. Выберите оплату улыбкой на терминале.\n3. После оплаты проверьте баланс и историю на «Главной».',
+                  })
+                }
               />
             </View>
-          </View>
+          </FadeInItem>
 
-          <Text style={styles.section}>Частые вопросы</Text>
-          <InfoList items={questions} onSelect={setDetail} />
+          <FadeInItem delay={70}>
+            <Text style={styles.section}>Контроль оплаты</Text>
+            <View style={styles.listCard}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={styles.controlRow}
+                disabled={saving}
+                onPress={() => void cycleLimit()}
+              >
+                <View style={styles.iconBox}>
+                  <Image source={require('@/assets/icons/svgs/lock.svg')} style={styles.icon} contentFit="contain" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Лимит без кода улыбки</Text>
+                  <Text style={styles.muted}>Сейчас до {limit.toLocaleString('ru-RU')} ₽ · нажмите для смены</Text>
+                </View>
+                <Text style={styles.limitChip}>{limit} ₽</Text>
+              </TouchableOpacity>
+
+              <View style={[styles.controlRow, styles.divider]}>
+                <View style={styles.iconBox}>
+                  <Image source={require('@/assets/icons/svgs/shield.svg')} style={styles.icon} contentFit="contain" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Пауза оплаты улыбкой</Text>
+                  <Text style={styles.muted}>{paused ? 'Оплата приостановлена' : 'Оплата доступна'}</Text>
+                </View>
+                <Switch
+                  value={paused}
+                  disabled={saving}
+                  trackColor={{ false: '#CBD5E1', true: '#86EFAC' }}
+                  thumbColor={paused ? '#148F2C' : '#F8FAFC'}
+                  onValueChange={(v) => void togglePause(v)}
+                />
+              </View>
+            </View>
+          </FadeInItem>
+
+          <FadeInItem delay={140}>
+            <Text style={styles.section}>Частые вопросы</Text>
+            <InfoList items={questions} onSelect={setDetail} />
+          </FadeInItem>
         </ScrollView>
       </SafeAreaView>
       <DetailSheet detail={detail} onClose={() => setDetail(null)} />

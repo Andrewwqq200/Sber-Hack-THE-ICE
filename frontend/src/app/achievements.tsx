@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { loadHome } from '@/api/home';
+import { FadeInItem } from '@/components/Motion';
 import { ProgressCard } from '@/components/progress-card';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { useDemoData } from '@/hooks/use-demo-data';
@@ -28,17 +29,18 @@ export default function AchievementsScreen() {
           <Text style={styles.muted}>
             Получено {data.achievements.filter(item => item.earned).length} из {data.achievements.length}
           </Text>
-          {data.achievements.map(item => (
-            <ProgressCard
-              key={item.id}
-              icon={icons[item.id] ?? defaultIcon}
-              title={item.title}
-              description={item.description}
-              progress={item.progress}
-              target={item.target}
-              status={item.earned ? 'Получено' : `${item.progress} из ${item.target}`}
-              dimmed={!item.earned}
-            />
+          {data.achievements.map((item, idx) => (
+            <FadeInItem key={item.id} delay={idx * 45}>
+              <ProgressCard
+                icon={icons[item.id] ?? defaultIcon}
+                title={item.title}
+                description={item.description}
+                progress={item.progress}
+                target={item.target}
+                status={item.earned ? 'Получено' : `${item.progress} из ${item.target}`}
+                dimmed={!item.earned}
+              />
+            </FadeInItem>
           ))}
         </> : <Text style={styles.muted} accessibilityRole={error ? 'alert' : 'text'}>{error || 'Загружаем достижения…'}</Text>}
         {!!error && <ButtonLink title="Повторить" onPress={reload} />}

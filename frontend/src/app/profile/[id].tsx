@@ -6,6 +6,7 @@ import { Image } from 'expo-image';
 
 import { loadHome, loadProfile } from '../../api/home';
 import { Avatar } from '../../components/demo-ui';
+import { FadeInItem } from '../../components/Motion';
 import { ButtonLink } from '../../components/ui/button/Button';
 import { GradientCard } from '../../components/ui/gradientCard/GradientCard';
 import { useDemoData } from '../../hooks/use-demo-data';
@@ -43,36 +44,40 @@ export default function ProfileScreen() {
           </View>
         ) : person ? (
           <>
-            <View style={styles.heroCard}>
-              <Avatar profile={person} size={64} />
-              <View style={{ flex: 1, marginLeft: 14 }}>
-                <Text style={styles.heroName}>{person.name}</Text>
-                <Text style={styles.muted}>{person.city} · Лига улыбок</Text>
-                <View style={styles.statusRow}>
-                  <Text
-                    style={[
-                      styles.statusText,
-                      isMe && home?.trust.smilePaused && { color: '#D97706' },
-                    ]}
-                  >
-                    {isMe && home?.trust.smilePaused
-                      ? 'Оплата улыбкой на паузе'
-                      : 'Оплата улыбкой подключена'}
-                  </Text>
+            <FadeInItem delay={0}>
+              <View style={styles.heroCard}>
+                <Avatar profile={person} size={64} />
+                <View style={{ flex: 1, marginLeft: 14 }}>
+                  <Text style={styles.heroName}>{person.name}</Text>
+                  <Text style={styles.muted}>{person.city} · Лига улыбок</Text>
+                  <View style={styles.statusRow}>
+                    <Text
+                      style={[
+                        styles.statusText,
+                        isMe && home?.trust.smilePaused && { color: '#D97706' },
+                      ]}
+                    >
+                      {isMe && home?.trust.smilePaused
+                        ? 'Оплата улыбкой на паузе'
+                        : 'Оплата улыбкой подключена'}
+                    </Text>
+                  </View>
                 </View>
               </View>
-            </View>
+            </FadeInItem>
 
-            <View style={styles.row}>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricValue}>{person.rank}</Text>
-                <Text style={styles.muted}>Место в лиге</Text>
+            <FadeInItem delay={60}>
+              <View style={styles.row}>
+                <View style={styles.metricCard}>
+                  <Text style={styles.metricValue}>{person.rank}</Text>
+                  <Text style={styles.muted}>Место в лиге</Text>
+                </View>
+                <View style={styles.metricCard}>
+                  <Text style={styles.metricValue}>{person.points}</Text>
+                  <Text style={styles.muted}>Очки сезона</Text>
+                </View>
               </View>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricValue}>{person.points}</Text>
-                <Text style={styles.muted}>Очки сезона</Text>
-              </View>
-            </View>
+            </FadeInItem>
 
             {isMe && (
               <View style={styles.row}>

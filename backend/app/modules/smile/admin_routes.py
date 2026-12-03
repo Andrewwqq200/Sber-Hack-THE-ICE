@@ -169,17 +169,28 @@ async def simulate_payment(user_id: UUID, body: AdminSimulatePayment, admin=Depe
                 title="Счастливый чек!",
                 body=f"Поздравляем! +{prize_bonuses} Спасибо за чек {body.amountRub} ₽ в «{body.shop}» заморожены на 14 дней.",
             )
+        elif body.method == "card":
+            await repository.add_notification(
+                db,
+                user_id,
+                kind="nudge_card",
+                title="На этой кассе можно улыбкой",
+                body=f"{body.amountRub} ₽ оплачено картой в «{body.shop}». В следующий раз попробуйте улыбкой — это быстрее и копит бонусы Спасибо!",
+            )
         else:
-            kind_label = "улыбкой" if body.method == "smile" else "картой"
             note_body = (
                 f"{body.amountRub} ₽ · {body.shop}. "
-                + (f"+{earned_points} очков в лиге." if qualified else "Для очков лиги нужен чек улыбкой от 150 ₽.")
+                + (
+                    f"+{earned_points} очков в лиге, серия обновлена."
+                    if qualified
+                    else "Серия сохранена! Для очков лиги нужен чек от 150 ₽."
+                )
             )
             await repository.add_notification(
                 db,
                 user_id,
-                kind="payment",
-                title=f"Оплата {kind_label} · {body.amountRub} ₽",
+                kind="payment_smile",
+                title="Оплата улыбкой прошла",
                 body=note_body,
             )
     return {"ok": True, "operationId": op_id, "pending": pending_kopeks, "earnedPoints": earned_points}

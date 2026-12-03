@@ -1,6 +1,7 @@
 import type { PaymentNotice } from '../api/home';
+import { showInAppToast } from '../components/Motion';
 
-// The browser shows the in-app banner rendered by the Home screen.
-export async function showSystemNotice(_notice: PaymentNotice) {
-  return;
+// The browser displays an animated slide-down in-app notification banner.
+export async function showSystemNotice(notice: PaymentNotice) {
+  showInAppToast(notice);
 }

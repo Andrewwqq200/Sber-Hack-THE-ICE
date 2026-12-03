@@ -562,13 +562,13 @@ async def refund_payment(db, account_id, payment_id: str, refund_kopeks: int | N
         )
     if is_full:
         body = (
-            f"Чек на {round(actual_refund / 100)} ₽ в «{row['shop']}» возвращён. "
-            + (f"Замороженные бонусы ({clawback_bonuses} Спасибо) аннулированы." if clawback_bonuses > 0 else "Чек исключён из прогресса.")
+            f"Чек на {round(actual_refund / 100)} ₽ в «{row['shop']}» возвращён. Баланс, серия и достижения сохранены."
+            + (f" Замороженный выигрыш ({clawback_bonuses} Спасибо) аннулирован." if clawback_bonuses > 0 else "")
         )
     else:
         body = (
-            f"Частичный возврат {round(actual_refund / 100)} ₽ в «{row['shop']}». "
-            + (f"Сторно {clawback_bonuses} Спасибо, остаток в холде: {round(new_pending / 100)}." if clawback_kopeks > 0 else "Прогресс сохранён.")
+            f"Частичный возврат {round(actual_refund / 100)} ₽ в «{row['shop']}». Баланс и серия сохранены."
+            + (f" Холд пересчитан пропорционально: −{clawback_bonuses}, остаток {round(new_pending / 100)} Спасибо." if clawback_kopeks > 0 else "")
         )
     await add_notification(
         db,

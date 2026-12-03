@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { claimTrial, loadHome } from '@/api/home';
+import { FadeInItem } from '@/components/Motion';
 import { ProgressCard } from '@/components/progress-card';
 import { SpasiboBadge } from '@/components/spasibo-badge';
 import { ButtonLink } from '@/components/ui/button/Button';
@@ -23,21 +24,22 @@ export default function TrialsScreen() {
           <Text style={styles.muted}>
             Выполнено {data.trials.filter(item => item.done).length} из {data.trials.length}. Награду за каждое можно получить раз в неделю.
           </Text>
-          {data.trials.map(item => (
-            <ProgressCard
-              key={item.id}
-              icon={require('@/assets/icons/svgs/target.svg')}
-              title={item.title}
-              description={item.description}
-              progress={item.progress}
-              target={item.target}
-              status={`${item.progress} из ${item.target}`}
-            >
-              <View style={styles.reward}><SpasiboBadge bonus={item.bonus} /></View>
-              {item.claimed ? <Text style={styles.muted}>Награда получена</Text> : item.done && (
-                <ButtonLink title="Забрать награду" loading={claiming === item.id} disabled={claiming !== null} onPress={() => claim(item.id)} />
-              )}
-            </ProgressCard>
+          {data.trials.map((item, idx) => (
+            <FadeInItem key={item.id} delay={idx * 55}>
+              <ProgressCard
+                icon={require('@/assets/icons/svgs/target.svg')}
+                title={item.title}
+                description={item.description}
+                progress={item.progress}
+                target={item.target}
+                status={`${item.progress} из ${item.target}`}
+              >
+                <View style={styles.reward}><SpasiboBadge bonus={item.bonus} /></View>
+                {item.claimed ? <Text style={styles.muted}>Награда получена</Text> : item.done && (
+                  <ButtonLink title="Забрать награду" loading={claiming === item.id} disabled={claiming !== null} onPress={() => claim(item.id)} />
+                )}
+              </ProgressCard>
+            </FadeInItem>
           ))}
           <Text style={styles.muted}>
             {data.challengeClaimed

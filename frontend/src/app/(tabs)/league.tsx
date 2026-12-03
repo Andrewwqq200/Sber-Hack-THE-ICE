@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { loadLeague, type Profile } from '@/api/home';
 import { Avatar, DetailSheet } from '@/components/demo-ui';
 import { InfoList, type InfoItem } from '@/components/info-list';
+import { FadeInItem } from '@/components/Motion';
 import { SpasiboBadge } from '@/components/spasibo-badge';
 import { ThemedView } from '@/components/themed-view';
 import { ButtonLink } from '@/components/ui/button/Button';
@@ -90,60 +91,66 @@ export default function LeagueScreen() {
           {ranking && (
             <>
               {/* Моё место */}
-              {me && (
-                <View style={styles.card}>
-                  <View style={styles.cardTop}>
-                    <View style={styles.iconBox}>
-                      <Image source={require('@/assets/icons/svgs/cup.svg')} style={styles.icon} contentFit="contain" />
+              <FadeInItem delay={0}>
+                {me && (
+                  <View style={styles.card}>
+                    <View style={styles.cardTop}>
+                      <View style={styles.iconBox}>
+                        <Image source={require('@/assets/icons/svgs/cup.svg')} style={styles.icon} contentFit="contain" />
+                      </View>
+                      <View style={styles.main}>
+                        <Text style={styles.place}>{me.rank}-е место</Text>
+                        <Text style={styles.muted}>{me.points} очков · {ranking.size} участников</Text>
+                      </View>
+                      <Reward person={me} />
                     </View>
-                    <View style={styles.main}>
-                      <Text style={styles.place}>{me.rank}-е место</Text>
-                      <Text style={styles.muted}>{me.points} очков · {ranking.size} участников</Text>
+                    <View style={styles.badges}>
+                      <View style={styles.badge}>
+                        <Image source={require('@/assets/icons/svgs/clock.svg')} style={styles.badgeIcon} contentFit="contain" />
+                        <Text style={styles.badgeText}>До {new Date(ranking.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</Text>
+                      </View>
+                      <View style={styles.badge}>
+                        <Image source={require('@/assets/icons/svgs/calendar.svg')} style={styles.badgeIcon} contentFit="contain" />
+                        <Text style={styles.badgeText}>Сезон 14 дней</Text>
+                      </View>
                     </View>
-                    <Reward person={me} />
                   </View>
-                  <View style={styles.badges}>
-                    <View style={styles.badge}>
-                      <Image source={require('@/assets/icons/svgs/clock.svg')} style={styles.badgeIcon} contentFit="contain" />
-                      <Text style={styles.badgeText}>До {new Date(ranking.endsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</Text>
-                    </View>
-                    <View style={styles.badge}>
-                      <Image source={require('@/assets/icons/svgs/calendar.svg')} style={styles.badgeIcon} contentFit="contain" />
-                      <Text style={styles.badgeText}>Сезон 14 дней</Text>
-                    </View>
-                  </View>
-                </View>
-              )}
+                )}
+              </FadeInItem>
 
               {/* Лидеры сезона */}
-              <Text style={styles.section}>Лидеры сезона</Text>
-              <View style={[styles.card, styles.podium]}>
-                {[1, 0, 2].map((index) => {
-                  const person = ranking.members[index];
-                  return (
-                    person && (
-                      <TouchableOpacity
-                        key={person.id}
-                        accessibilityRole="button"
-                        accessibilityLabel={'Открыть профиль ' + person.name}
-                        style={[styles.podiumSlot, index === 0 && styles.podiumFirst]}
-                        onPress={() => openProfile(person)}
-                      >
-                        <Avatar profile={person} size={44} />
-                        <Text style={styles.name} numberOfLines={1}>{person.name}</Text>
-                        <Text style={styles.muted}>{person.rank}-е место</Text>
-                        <Reward person={person} />
-                      </TouchableOpacity>
-                    )
-                  );
-                })}
-              </View>
+              <FadeInItem delay={70}>
+                <Text style={styles.section}>Лидеры сезона</Text>
+                <View style={[styles.card, styles.podium]}>
+                  {[1, 0, 2].map((index) => {
+                    const person = ranking.members[index];
+                    return (
+                      person && (
+                        <TouchableOpacity
+                          key={person.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={'Открыть профиль ' + person.name}
+                          style={[styles.podiumSlot, index === 0 && styles.podiumFirst]}
+                          onPress={() => openProfile(person)}
+                        >
+                          <Avatar profile={person} size={44} />
+                          <Text style={styles.name} numberOfLines={1}>{person.name}</Text>
+                          <Text style={styles.muted}>{person.rank}-е место</Text>
+                          <Reward person={person} />
+                        </TouchableOpacity>
+                      )
+                    );
+                  })}
+                </View>
+              </FadeInItem>
 
-              <Text style={styles.section}>Лидерборд</Text>
-              <PeopleList people={ranking.members.slice(0, visibleCount)} />
-              {visibleCount < ranking.size && (
-                <ButtonLink title="Показать ещё" variant="outline" onPress={() => setVisibleCount((count) => count + 12)} />
-              )}
+              <FadeInItem delay={130}>
+                <Text style={styles.section}>Лидерборд</Text>
+                <PeopleList people={ranking.members.slice(0, visibleCount)} />
+                {visibleCount < ranking.size && (
+                  <ButtonLink title="Показать ещё" variant="outline" onPress={() => setVisibleCount((count) => count + 12)} />
+                )}
+              </FadeInItem>
 
               <Text style={styles.section}>Аккаунты участников</Text>
               <PeopleList people={ranking.members.filter((person) => person.isAccount)} />

@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, OpenSans_400Regular, OpenSans_600SemiBold, OpenSans_700Bold } from '@expo-google-fonts/open-sans';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { GlobalToastOverlay } from '@/components/Motion';
 import { SessionProvider, useSession } from '@/services/session';
 import { useEffect } from 'react';
 
@@ -47,6 +48,7 @@ export default function TabLayout() {
       <AnimatedSplashOverlay />
       <SessionProvider>
         <Routes />
+        <GlobalToastOverlay />
       </SessionProvider>
     </ThemeProvider>
   );

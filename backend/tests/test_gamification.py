@@ -199,7 +199,8 @@ def test_dashboard_builder_async():
         assert [s.days for s in result.streakRewards] == [3, 10, 30, 100]
         assert len(result.achievements) == 6
 
-        # Verify refunded checks are excluded from active stats/pending but visible in history
+        # Verify refunded checks are excluded from pending hold and weekly share,
+        # while preserving earned achievements and user streak (fair SberSpasibo rule).
         fixtures_with_refund = [
             *fixtures,
             {"id": "ref-1", "method": "smile", "amount": 50000, "shop": "Возвратный", "paid_at": now, "pending": 50000, "refunded": True, "refunded_amount": 50000},
@@ -214,6 +215,8 @@ def test_dashboard_builder_async():
             res2 = stop.value
         assert (res2.smiles, res2.total, res2.qualified, res2.percent) == (5, 7, 4, 71)
         assert res2.pendingBonuses == 86822
+        assert res2.streak == 5
+        assert {a.id for a in res2.achievements if a.earned} == {"first-smile", "streak-3", "five-shops"}
         assert any(p.id == "ref-1" and p.refunded for p in res2.history)
     finally:
         for k, v in originals.items():

@@ -215,7 +215,7 @@ async def dashboard(db, account_id, now=None):
     active_rows = [row for row in rows if not row.get("refunded")]
     week = [row for row in active_rows if local_day(row["paid_at"]) >= today - timedelta(days=6)]
     smiling = [row for row in week if row["method"] == "smile"]
-    days = {local_day(row["paid_at"]) for row in active_rows if row["method"] == "smile"}
+    days = {local_day(row["paid_at"]) for row in rows if row["method"] == "smile"}
     eligible = [row for row in smiling if row["amount"] >= min_check]
     qualifying_days = {local_day(row["paid_at"]) for row in eligible}
     rewards = await repository.trial_rewards(db, account_id)
@@ -278,7 +278,7 @@ async def dashboard(db, account_id, now=None):
             )
             for row in rows[:30]
         ],
-        achievements=achievements(active_rows, await repository.total_claims(db, account_id)),
+        achievements=achievements(rows, await repository.total_claims(db, account_id)),
         inbox=[
             InboxNotification(
                 id=row["id"],

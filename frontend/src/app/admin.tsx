@@ -42,6 +42,7 @@ import {
   type LuckyDrawItem,
 } from '@/api/home';
 import { ThemedView } from '@/components/themed-view';
+import { showInAppToast } from '@/components/Motion';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import { useSession } from '@/services/session';
@@ -251,7 +252,13 @@ export default function AdminScreen() {
     try {
       const msg = await fn();
       await Promise.all([loadAll(), refreshStats()]);
-      setBanner(typeof msg === 'string' && msg ? msg : fallbackMsg);
+      const resolved = typeof msg === 'string' && msg ? msg : fallbackMsg;
+      setBanner(resolved);
+      showInAppToast({
+        id: 'adm-' + Date.now(),
+        title: 'СберУлыбка · Админ-панель',
+        body: resolved,
+      });
     } catch (e) {
       setBanner(e instanceof Error ? e.message : 'Ошибка выполнения операции');
     } finally {
@@ -629,6 +636,37 @@ export default function AdminScreen() {
 
                   <View style={styles.card}>
                     <Text style={styles.sectionTitle}>Персональное уведомление клиенту</Text>
+                    <Text style={styles.inputLabel}>Быстрый шаблон мягкого пуша</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {[
+                        {
+                          label: 'Мягкое: можно улыбкой',
+                          title: 'На этой кассе можно улыбкой',
+                          body: 'Оплатите следующую покупку улыбкой — без карты и телефона, с бонусами Спасибо!',
+                        },
+                        {
+                          label: 'Напоминание о серии',
+                          title: 'Сохраните серию улыбок!',
+                          body: 'Сделайте 1 оплату улыбкой сегодня от 150 ₽, чтобы не прервать серию и получить бонусы.',
+                        },
+                        {
+                          label: 'Бонус за активность',
+                          title: 'До награды остался шаг',
+                          body: 'Загляните в испытания недели — за выполнение ждёт +150 Спасибо и шанс ×3.',
+                        },
+                      ].map((preset) => (
+                        <TouchableOpacity
+                          key={preset.label}
+                          style={styles.smallOutlineBtn}
+                          onPress={() => {
+                            setNotifyTitle(preset.title);
+                            setNotifyBody(preset.body);
+                          }}
+                        >
+                          <Text style={styles.smallOutlineText}>{preset.label}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
                     <Text style={styles.inputLabel}>Получатель</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                       {users.map((u) => (

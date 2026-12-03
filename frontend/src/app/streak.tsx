@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { claimStreak, dayCount, loadHome } from '@/api/home';
+import { FadeInItem } from '@/components/Motion';
 import { ProgressCard } from '@/components/progress-card';
 import { SpasiboBadge } from '@/components/spasibo-badge';
 import { ButtonLink } from '@/components/ui/button/Button';
@@ -23,22 +24,23 @@ export default function StreakScreen() {
           <Text style={styles.muted}>
             Сейчас: {dayCount(data.streak)}. Платите улыбкой каждый день, чтобы не прервать серию.
           </Text>
-          {data.streakRewards.map(item => (
-            <ProgressCard
-              key={item.days}
-              icon={require('@/assets/icons/svgs/fire.svg')}
-              title={dayCount(item.days)}
-              description="Оплаты улыбкой каждый день подряд"
-              progress={item.progress}
-              target={item.days}
-              status={`${item.progress} из ${item.days}`}
-              dimmed={!item.done}
-            >
-              <View style={styles.reward}><SpasiboBadge bonus={item.bonus} /></View>
-              {item.claimed ? <Text style={styles.muted}>Награда получена</Text> : item.done && (
-                <ButtonLink title="Забрать награду" loading={claiming === item.days} disabled={claiming !== null} onPress={() => claim(item.days)} />
-              )}
-            </ProgressCard>
+          {data.streakRewards.map((item, idx) => (
+            <FadeInItem key={item.days} delay={idx * 55}>
+              <ProgressCard
+                icon={require('@/assets/icons/svgs/fire.svg')}
+                title={dayCount(item.days)}
+                description="Оплаты улыбкой каждый день подряд"
+                progress={item.progress}
+                target={item.days}
+                status={`${item.progress} из ${item.days}`}
+                dimmed={!item.done}
+              >
+                <View style={styles.reward}><SpasiboBadge bonus={item.bonus} /></View>
+                {item.claimed ? <Text style={styles.muted}>Награда получена</Text> : item.done && (
+                  <ButtonLink title="Забрать награду" loading={claiming === item.days} disabled={claiming !== null} onPress={() => claim(item.days)} />
+                )}
+              </ProgressCard>
+            </FadeInItem>
           ))}
         </> : <Text style={styles.muted} accessibilityRole={error ? 'alert' : 'text'}>{error || 'Загружаем серию…'}</Text>}
         {!!claimError && <Text style={styles.muted} accessibilityRole="alert">{claimError}</Text>}
