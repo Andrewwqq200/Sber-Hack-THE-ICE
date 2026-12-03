@@ -1,4 +1,4 @@
-import { Image, type ImageSource } from 'expo-image';
+import { Image } from 'expo-image';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 

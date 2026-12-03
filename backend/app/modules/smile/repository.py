@@ -1,9 +1,13 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+import random
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
 from app.core.db import IS_SQLITE
+
+MOSCOW_TZ = ZoneInfo("Europe/Moscow")
 
 DEFAULT_CONFIG = {
     "streak_3": 15,
@@ -33,6 +37,13 @@ def db_date(val: date):
 def now_param():
     now = datetime.now(timezone.utc)
     return now.isoformat() if IS_SQLITE else now
+
+
+def fmt_shop(shop: str) -> str:
+    """Wrap shop name in «...» unless it already contains quotes."""
+    if "«" in shop or '"' in shop:
+        return shop
+    return f"«{shop}»"
 
 
 async def payment_history(db, account_id, now):
@@ -152,7 +163,7 @@ async def season_payments(db, start, now):
 
 
 async def league_accounts(db):
-    return (await db.execute(text("SELECT id, name, is_admin FROM smile_accounts ORDER BY id"))).mappings().all()
+    return (await db.execute(text("SELECT id, login, name, is_admin FROM smile_accounts ORDER BY id"))).mappings().all()
 
 
 async def account_meta(db, account_id):
@@ -512,7 +523,7 @@ async def release_payment_pending(db, account_id, payment_id: str):
         account_id,
         kind="release",
         title="Бонусы разморожены!",
-        body=f"+{bonuses} Спасибо за чек в «{row['shop']}» зачислены на ваш баланс.",
+        body=f"+{bonuses} Спасибо за чек в {fmt_shop(row['shop'])} зачислены на ваш баланс.",
     )
     return {"releasedBonuses": bonuses}
 
@@ -561,20 +572,18 @@ async def refund_payment(db, account_id, payment_id: str, refund_kopeks: int | N
             status="refunded",
         )
     if is_full:
-        body = (
-            f"Чек на {round(actual_refund / 100)} ₽ в «{row['shop']}» возвращён. Баланс, серия и достижения сохранены."
-            + (f" Замороженный выигрыш ({clawback_bonuses} Спасибо) аннулирован." if clawback_bonuses > 0 else "")
+        body = f"Чек {round(actual_refund / 100)} ₽ возвращён. Бонусы, серия и достижения сохранены." + (
+            f" Приз {clawback_bonuses} Спасибо отменён." if clawback_bonuses > 0 else ""
         )
     else:
-        body = (
-            f"Частичный возврат {round(actual_refund / 100)} ₽ в «{row['shop']}». Баланс и серия сохранены."
-            + (f" Холд пересчитан пропорционально: −{clawback_bonuses}, остаток {round(new_pending / 100)} Спасибо." if clawback_kopeks > 0 else "")
+        body = f"Возврат {round(actual_refund / 100)} ₽. Бонусы и серия сохранены." + (
+            f" Приз пересчитан: осталось {round(new_pending / 100)} Спасибо." if clawback_kopeks > 0 else ""
         )
     await add_notification(
         db,
         account_id,
-        kind="refund",
-        title="Возврат по чеку" if is_full else "Частичный возврат",
+        kind="refund_hold",
+        title="Возврат оформлен" if is_full else "Частичный возврат",
         body=body,
     )
     return {
@@ -583,4 +592,383 @@ async def refund_payment(db, account_id, payment_id: str, refund_kopeks: int | N
         "isFullRefund": is_full,
         "clawbackBonuses": clawback_bonuses,
         "remainingPending": new_pending,
+    }
+
+
+_SIM_FILTER = "login LIKE 'sim!_%' ESCAPE '!'"
+_SIM_FIRST_NAMES = (
+    "Алексей", "Елена", "Дмитрий", "Ольга", "Сергей",
+    "Наталья", "Андрей", "Анна", "Иван", "Мария",
+    "Павел", "Екатерина", "Михаил", "Светлана", "Максим",
+    "Юлия", "Никита", "Татьяна", "Артём", "Ирина",
+    "Кирилл", "Вера", "Егор", "Полина", "Роман",
+)
+_SIM_LAST_INITIALS = "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩ"
+_SIM_MERCHANTS = (
+    "Пятёрочка",
+    "Магнит",
+    "Азбука Вкуса",
+    "Кофе Хауз",
+    "ВкусВилл",
+    "Перекрёсток",
+)
+_SIM_LIMITS = (0, 1000, 2500, 5000)
+
+
+async def rollback_simulation_cohort(db) -> dict:
+    """Remove all simulated sim_% users and their dependent rows."""
+    sim_rows = (await db.execute(text(
+        f"SELECT id FROM smile_accounts WHERE {_SIM_FILTER}"
+    ))).tuples().all()
+    removed = len(sim_rows)
+    if removed > 0:
+        subq = f"SELECT id FROM smile_accounts WHERE {_SIM_FILTER}"
+        await db.execute(text(f"DELETE FROM smile_lucky_draws WHERE winner_account_id IN ({subq})"))
+        for table in (
+            "smile_notifications",
+            "smile_bonus_ledger",
+            "smile_sessions",
+            "smile_trial_rewards",
+            "smile_streak_rewards",
+            "smile_challenge_claims",
+            "smile_payments",
+        ):
+            await db.execute(text(f"DELETE FROM {table} WHERE account_id IN ({subq})"))
+        await db.execute(text(f"DELETE FROM smile_accounts WHERE {_SIM_FILTER}"))
+    return {
+        "removedUsers": removed,
+        "message": (
+            f"Удалено {removed} симулированных пользователей и их операции."
+            if removed
+            else "Симулированных пользователей не найдено."
+        ),
+    }
+
+
+async def run_simulation_cohort(db, users_count: int = 100, days: int = 30) -> dict:
+    """Generate a deterministic cohort of simulated users across `days` days."""
+    await rollback_simulation_cohort(db)
+
+    rng = random.Random(20261204)
+    now = datetime.now(MOSCOW_TZ)
+    today = now.date()
+    week_start = today - timedelta(days=today.weekday())
+
+    account_specs: list[dict] = []
+    payment_rows: list[dict] = []
+    smile_payments_old: list[dict] = []
+    smile_payments_recent: list[dict] = []
+    regular_payments: list[dict] = []
+
+    trial_rows: list[dict] = []
+    streak_rows: list[dict] = []
+    challenge_rows: list[dict] = []
+    ledger_rows: list[dict] = []
+    notification_rows: list[dict] = []
+    draw_rows: list[dict] = []
+
+    for idx in range(1, users_count + 1):
+        uid = UUID(f"00000000-0000-4000-8000-10000000{idx:04d}")
+        uid_db = db_uuid(uid)
+        name = f"{_SIM_FIRST_NAMES[(idx - 1) % len(_SIM_FIRST_NAMES)]} {_SIM_LAST_INITIALS[((idx - 1) * 7) % len(_SIM_LAST_INITIALS)]}."
+        no_pin_limit = _SIM_LIMITS[(idx - 1) % len(_SIM_LIMITS)]
+        tier = "high" if idx <= int(users_count * 0.35) else ("medium" if idx <= int(users_count * 0.80) else "low")
+
+        user_payments: list[dict] = []
+        for offset in range(days - 1, -1, -1):
+            progress = (days - 1 - offset) / max(1, days - 1)
+            activity_prob = 0.52 if offset <= 6 else 0.38
+            if tier == "high" and offset <= 4:
+                activity_prob = 0.90
+            if rng.random() > activity_prob:
+                continue
+
+            base_smile_p = 0.25 + (0.62 - 0.25) * progress
+            if tier == "high":
+                smile_p = min(0.92, base_smile_p + (0.28 if offset <= 5 else 0.14))
+            elif tier == "low":
+                smile_p = max(0.15, base_smile_p - 0.12)
+            else:
+                smile_p = base_smile_p
+
+            method = "smile" if rng.random() < smile_p else "card"
+            amount = rng.choice((160, 210, 290, 380, 490, 650, 820, 1050, 1390, 1850)) * 100
+            shop = rng.choice(_SIM_MERCHANTS)
+            paid_dt = now - timedelta(days=offset, hours=rng.randint(1, 9), minutes=rng.randint(0, 59))
+            pid = f"sim-{idx:03d}-{offset:02d}"
+
+            p_row = {
+                "account_id": uid_db,
+                "id": pid,
+                "method": method,
+                "amount": amount,
+                "shop": shop,
+                "paid_at": db_dt(paid_dt),
+                "pending": 0,
+                "refunded": False,
+                "refunded_amount": 0,
+                "_offset": offset,
+                "_paid_dt": paid_dt,
+                "_uid": uid,
+                "_name": name,
+            }
+            payment_rows.append(p_row)
+            user_payments.append(p_row)
+
+            if method == "smile" and amount >= 15000:
+                if offset >= 15:
+                    smile_payments_old.append(p_row)
+                else:
+                    smile_payments_recent.append(p_row)
+            else:
+                regular_payments.append(p_row)
+
+        account_specs.append({
+            "id": uid_db,
+            "login": f"sim_{idx:03d}",
+            "name": name,
+            "password_hash": "!sim-disabled",
+            "bonus_adjustment": 0,
+            "is_admin": False,
+            "no_pin_limit": no_pin_limit,
+            "smile_paused": False,
+            "biometrics_enabled": True,
+            "created_at": db_dt(now - timedelta(days=days)),
+            "_user_payments": user_payments,
+            "_uid": uid,
+        })
+
+    # Lucky Check draws: 5 older credited + 3 recent (2 frozen, 1 refunded below)
+    rng.shuffle(smile_payments_old)
+    rng.shuffle(smile_payments_recent)
+    credited_picks = smile_payments_old[:5]
+    recent_picks = smile_payments_recent[:3]
+    frozen_picks = recent_picks[:2]
+    refunded_draw_pick = recent_picks[2:3]
+    draw_payment_keys = {(p["account_id"], p["id"]) for p in [*credited_picks, *recent_picks]}
+
+    bonus_by_uid: dict[str, int] = {}
+    for d_idx, p in enumerate(credited_picks, 1):
+        prize_kopeks = min(int(p["amount"]), 200000)
+        prize_bonuses = max(1, round(prize_kopeks / 100))
+        uid_key = str(p["_uid"])
+        bonus_by_uid[uid_key] = bonus_by_uid.get(uid_key, 0) + prize_bonuses
+        draw_dt = p["_paid_dt"] + timedelta(hours=1)
+        draw_rows.append({
+            "id": f"sim-draw-{d_idx:02d}",
+            "winner_account_id": p["account_id"],
+            "winner_name": p["_name"],
+            "payment_id": p["id"],
+            "shop": p["shop"],
+            "check_amount": p["amount"],
+            "prize_bonuses": prize_bonuses,
+            "status": "credited",
+            "created_at": db_dt(draw_dt),
+        })
+        ledger_rows.append({
+            "id": f"sim-lg-draw-{d_idx:02d}",
+            "account_id": p["account_id"],
+            "kind": "lucky_check",
+            "title": "Счастливый чек (разморожено)",
+            "subtitle": p["shop"],
+            "amount": prize_bonuses,
+            "status": "credited",
+            "created_at": db_dt(draw_dt + timedelta(days=14)),
+        })
+
+    for d_idx, p in enumerate(frozen_picks, len(credited_picks) + 1):
+        prize_kopeks = min(int(p["amount"]), 200000)
+        prize_bonuses = max(1, round(prize_kopeks / 100))
+        p["pending"] = prize_kopeks
+        draw_dt = p["_paid_dt"] + timedelta(hours=1)
+        draw_rows.append({
+            "id": f"sim-draw-{d_idx:02d}",
+            "winner_account_id": p["account_id"],
+            "winner_name": p["_name"],
+            "payment_id": p["id"],
+            "shop": p["shop"],
+            "check_amount": p["amount"],
+            "prize_bonuses": prize_bonuses,
+            "status": "frozen",
+            "created_at": db_dt(draw_dt),
+        })
+        notification_rows.append({
+            "id": f"sim-ntf-draw-{d_idx:02d}",
+            "account_id": p["account_id"],
+            "kind": "lucky_win",
+            "title": "Счастливый чек!",
+            "body": f"+{prize_bonuses} Спасибо за чек в {fmt_shop(p['shop'])}. Холд 14 дней.",
+            "is_read": False,
+            "created_at": db_dt(draw_dt),
+        })
+
+    refund_candidates = [p for p in regular_payments if (p["account_id"], p["id"]) not in draw_payment_keys]
+    rng.shuffle(refund_candidates)
+    refunded_picks = [*refunded_draw_pick, *refund_candidates[:3]]
+
+    for r_idx, p in enumerate(refunded_picks, 1):
+        amount = int(p["amount"])
+        p["refunded"] = True
+        p["refunded_amount"] = amount
+        p["pending"] = 0
+        clawback = 0
+        if (p["account_id"], p["id"]) in draw_payment_keys:
+            prize_kopeks = min(amount, 200000)
+            clawback = max(1, round(prize_kopeks / 100))
+            draw_rows.append({
+                "id": f"sim-draw-{len(draw_rows) + 1:02d}",
+                "winner_account_id": p["account_id"],
+                "winner_name": p["_name"],
+                "payment_id": p["id"],
+                "shop": p["shop"],
+                "check_amount": amount,
+                "prize_bonuses": clawback,
+                "status": "refunded",
+                "created_at": db_dt(p["_paid_dt"] + timedelta(hours=1)),
+            })
+        ref_dt = p["_paid_dt"] + timedelta(hours=3)
+        ledger_rows.append({
+            "id": f"sim-lg-ref-{r_idx:02d}",
+            "account_id": p["account_id"],
+            "kind": "refund",
+            "title": "Возврат покупки",
+            "subtitle": f"{p['shop']} · сторно {clawback} Спасибо",
+            "amount": -clawback if clawback > 0 else 0,
+            "status": "refunded",
+            "created_at": db_dt(ref_dt),
+        })
+        body = f"Чек {round(amount / 100)} ₽ возвращён. Бонусы, серия и достижения сохранены." + (
+            f" Приз {clawback} Спасибо отменён." if clawback > 0 else ""
+        )
+        notification_rows.append({
+            "id": f"sim-ntf-ref-{r_idx:02d}",
+            "account_id": p["account_id"],
+            "kind": "refund_hold",
+            "title": "Возврат оформлен",
+            "body": body,
+            "is_read": False,
+            "created_at": db_dt(ref_dt),
+        })
+
+    # Compute streak and trial completions consistent with simulated payments
+    for acc in account_specs:
+        acc["bonus_adjustment"] = bonus_by_uid.get(str(acc["_uid"]), 0)
+        upays = acc["_user_payments"]
+        smile_days = {p["_paid_dt"].date() for p in upays if p["method"] == "smile"}
+        cursor = today if today in smile_days else today - timedelta(days=1)
+        streak = 0
+        while cursor in smile_days:
+            streak += 1
+            cursor -= timedelta(days=1)
+        for tier_days in (3, 10):
+            if streak >= tier_days:
+                streak_rows.append({
+                    "account_id": acc["id"],
+                    "days": tier_days,
+                    "bonus": 0,
+                    "claimed_at": db_dt(now),
+                })
+
+        week_active = [p for p in upays if not p["refunded"] and p["_paid_dt"].date() >= today - timedelta(days=6)]
+        week_smiles = [p for p in week_active if p["method"] == "smile"]
+        week_qual = [p for p in week_smiles if p["amount"] >= 15000]
+        share_target = max(5, -(-7 * len(week_active) // 10))
+        share_done = len(week_smiles) >= share_target
+        five_done = len(week_qual) >= 5
+        if share_done:
+            trial_rows.append({
+                "account_id": acc["id"],
+                "week_start": db_date(week_start),
+                "trial": "share",
+                "bonus": 0,
+                "claimed_at": db_dt(now),
+            })
+        if five_done:
+            trial_rows.append({
+                "account_id": acc["id"],
+                "week_start": db_date(week_start),
+                "trial": "five-smiles",
+                "bonus": 0,
+                "claimed_at": db_dt(now),
+            })
+        if share_done and five_done:
+            challenge_rows.append({
+                "account_id": acc["id"],
+                "week_start": db_date(week_start),
+                "claimed_at": db_dt(now),
+            })
+
+    clean_accounts = [{k: v for k, v in a.items() if not k.startswith("_")} for a in account_specs]
+    clean_payments = [{k: v for k, v in p.items() if not k.startswith("_")} for p in payment_rows]
+
+    await db.execute(text("""
+        INSERT INTO smile_accounts(
+            id, login, name, password_hash, bonus_adjustment, is_admin,
+            no_pin_limit, smile_paused, biometrics_enabled, created_at
+        )
+        VALUES(
+            :id, :login, :name, :password_hash, :bonus_adjustment, :is_admin,
+            :no_pin_limit, :smile_paused, :biometrics_enabled, :created_at
+        )
+    """), clean_accounts)
+
+    if clean_payments:
+        await db.execute(text("""
+            INSERT INTO smile_payments(
+                account_id, id, method, amount, shop, paid_at, pending, refunded, refunded_amount
+            )
+            VALUES(
+                :account_id, :id, :method, :amount, :shop, :paid_at, :pending, :refunded, :refunded_amount
+            )
+        """), clean_payments)
+
+    if draw_rows:
+        await db.execute(text("""
+            INSERT INTO smile_lucky_draws(
+                id, winner_account_id, winner_name, payment_id, shop, check_amount, prize_bonuses, status, created_at
+            )
+            VALUES(
+                :id, :winner_account_id, :winner_name, :payment_id, :shop, :check_amount, :prize_bonuses, :status, :created_at
+            )
+        """), draw_rows)
+
+    if ledger_rows:
+        await db.execute(text("""
+            INSERT INTO smile_bonus_ledger(id, account_id, kind, title, subtitle, amount, status, created_at)
+            VALUES(:id, :account_id, :kind, :title, :subtitle, :amount, :status, :created_at)
+        """), ledger_rows)
+
+    if notification_rows:
+        await db.execute(text("""
+            INSERT INTO smile_notifications(id, account_id, kind, title, body, is_read, created_at)
+            VALUES(:id, :account_id, :kind, :title, :body, :is_read, :created_at)
+        """), notification_rows)
+
+    if trial_rows:
+        await db.execute(text("""
+            INSERT INTO smile_trial_rewards(account_id, week_start, trial, bonus, claimed_at)
+            VALUES(:account_id, :week_start, :trial, :bonus, :claimed_at)
+        """), trial_rows)
+
+    if streak_rows:
+        await db.execute(text("""
+            INSERT INTO smile_streak_rewards(account_id, days, bonus, claimed_at)
+            VALUES(:account_id, :days, :bonus, :claimed_at)
+        """), streak_rows)
+
+    if challenge_rows:
+        await db.execute(text("""
+            INSERT INTO smile_challenge_claims(account_id, week_start, claimed_at)
+            VALUES(:account_id, :week_start, :claimed_at)
+        """), challenge_rows)
+
+    return {
+        "simulatedUsers": len(clean_accounts),
+        "paymentsCreated": len(clean_payments),
+        "drawsCreated": len(draw_rows),
+        "refundsCreated": len(refunded_picks),
+        "message": (
+            f"Симуляция готова: {len(clean_accounts)} пользователей, "
+            f"{len(clean_payments)} оплат за {days} дн., {len(draw_rows)} розыгрышей, {len(refunded_picks)} возврата."
+        ),
     }

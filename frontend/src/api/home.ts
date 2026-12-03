@@ -37,6 +37,22 @@ export interface Trial {
   bonus: number;
   done: boolean;
   claimed: boolean;
+  couponShop: string;
+  couponDiscount: string;
+  couponCode: string;
+  couponTerms: string;
+  partnerKey: string;
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  shop: string;
+  discount: string;
+  terms: string;
+  partnerKey: string;
+  unlocked: boolean;
+  sourceTitle: string;
 }
 
 export interface StreakReward {
@@ -45,6 +61,8 @@ export interface StreakReward {
   bonus: number;
   done: boolean;
   claimed: boolean;
+  multiplier: number;
+  chancePercent: string;
 }
 
 export interface Reward {
@@ -92,6 +110,7 @@ export interface Dashboard {
   trials: Trial[];
   streakRewards: StreakReward[];
   rewards: Reward[];
+  coupons: Coupon[];
   balance: number;
   history: Payment[];
   achievements: Achievement[];
@@ -195,6 +214,7 @@ export interface AnalyticsFunnelStep {
 export interface AdminAnalytics {
   mau: number;
   totalUsers: number;
+  simulatedUsersCount: number;
   retentionD7: number;
   retentionD30: number;
   smileSharePercent: number;
@@ -206,6 +226,19 @@ export interface AdminAnalytics {
   refundedCount: number;
   dailySeries: AnalyticsDailyPoint[];
   funnel: AnalyticsFunnelStep[];
+}
+
+export interface AdminSimulateCohortResult {
+  simulatedUsers: number;
+  paymentsCreated: number;
+  drawsCreated: number;
+  refundsCreated: number;
+  message: string;
+}
+
+export interface AdminRollbackResult {
+  removedUsers: number;
+  message: string;
 }
 
 export type Account = Pick<Profile, 'id' | 'name' | 'initials' | 'color'> & { isAdmin?: boolean };
@@ -313,6 +346,10 @@ export const adminUpdateConfig = (patch: Record<string, number>) =>
     body: JSON.stringify(patch),
   });
 export const adminResetDemo = () => request<{ ok: boolean }>('/admin/reset-demo', { method: 'POST' });
+export const adminSimulateCohort = () =>
+  request<AdminSimulateCohortResult>('/admin/simulate-cohort', { method: 'POST' });
+export const adminRollbackSimulation = () =>
+  request<AdminRollbackResult>('/admin/rollback-simulation', { method: 'POST' });
 export const loadAdminPayments = () => request<AdminPaymentRow[]>('/admin/payments');
 export const loadAdminDraws = () => request<LuckyDrawItem[]>('/admin/lucky-check/draws');
 export const adminRunLuckyDraw = (userId?: string) =>

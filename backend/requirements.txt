@@ -3,6 +3,7 @@ uvicorn[standard]
 
 sqlalchemy[asyncio]
 asyncpg
+aiosqlite
 alembic
 
 pydantic-settings

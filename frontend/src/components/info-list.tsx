@@ -27,8 +27,14 @@ export function InfoList({ items, onSelect }: { items: InfoItem[]; onSelect: (it
 }
 
 const styles = StyleSheet.create({
-  list: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  list: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(15,42,34,0.06)',
+    overflow: 'hidden',
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   divider: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   iconBox: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E6F4EA', alignItems: 'center', justifyContent: 'center' },
   icon: { width: 20, height: 20 },

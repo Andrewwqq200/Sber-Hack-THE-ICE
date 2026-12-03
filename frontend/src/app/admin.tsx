@@ -20,7 +20,9 @@ import {
   adminRefundPayment,
   adminReleasePending,
   adminResetDemo,
+  adminRollbackSimulation,
   adminRunLuckyDraw,
+  adminSimulateCohort,
   adminSimulatePayment,
   adminToggleUserAdmin,
   adminUpdateCashpoint,
@@ -43,8 +45,10 @@ import {
 } from '@/api/home';
 import { ThemedView } from '@/components/themed-view';
 import { showInAppToast } from '@/components/Motion';
+import { BackButton } from '@/components/ui/BackButton';
 import { ButtonLink } from '@/components/ui/button/Button';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/services/session';
 
 type AdminTab = 'analytics' | 'draw' | 'users' | 'cashpoints' | 'config';
@@ -52,7 +56,7 @@ type AdminTab = 'analytics' | 'draw' | 'users' | 'cashpoints' | 'config';
 const TABS: { id: AdminTab; label: string }[] = [
   { id: 'analytics', label: 'Аналитика' },
   { id: 'draw', label: 'Розыгрыш' },
-  { id: 'users', label: 'Пользователи' },
+  { id: 'users', label: 'Люди' },
   { id: 'cashpoints', label: 'Кассы' },
   { id: 'config', label: 'Настройки' },
 ];
@@ -136,6 +140,7 @@ export default function AdminScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState('');
+  const [simResult, setSimResult] = useState('');
   const [error, setError] = useState('');
 
   // Custom payment form (arbitrary amount)
@@ -152,7 +157,7 @@ export default function AdminScreen() {
   // Notify form
   const [notifyUserId, setNotifyUserId] = useState<string>('');
   const [notifyTitle, setNotifyTitle] = useState('Персональное предложение СберУлыбки');
-  const [notifyBody, setNotifyBody] = useState('Оплатите сегодня улыбкой от 150 ₽ — удержите серию и удвойте шанс!');
+  const [notifyBody, setNotifyBody] = useState('Оплатите сегодня улыбкой от 150 ₽, чтобы удержать серию и повысить шанс в Счастливом чеке!');
 
   // Create cashpoint form
   const [cpTitle, setCpTitle] = useState('');
@@ -274,12 +279,7 @@ export default function AdminScreen() {
       <GradientCard />
       <SafeAreaView style={styles.safe}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-          <ButtonLink
-            title="‹ Назад"
-            variant="outline"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            style={{ alignSelf: 'flex-start', marginTop: 0 }}
-          />
+          <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
           <Text style={styles.title}>Админ-панель</Text>
           <Text style={styles.subtitle}>Аналитика кейса, розыгрыш Счастливого чека, возвраты и терминал</Text>
 
@@ -292,7 +292,9 @@ export default function AdminScreen() {
                   style={[styles.tabChip, active && styles.tabChipActive]}
                   onPress={() => setTab(t.id)}
                 >
-                  <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>{t.label}</Text>
+                  <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>
+                    {t.label}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
@@ -305,9 +307,7 @@ export default function AdminScreen() {
           )}
 
           {loading ? (
-            <View style={styles.card}>
-              <Text style={styles.muted}>Загружаем аналитику и данные админ-панели…</Text>
-            </View>
+            <ListSkeleton count={4} />
           ) : error ? (
             <View style={styles.card}>
               <Text style={styles.errorText}>{error}</Text>
@@ -350,8 +350,81 @@ export default function AdminScreen() {
                   </View>
 
                   <View style={styles.card}>
+                    <View style={styles.simHeadRow}>
+                      <Text style={styles.sectionTitle}>Симуляция для жюри</Text>
+                      <View
+                        style={[
+                          styles.simBadge,
+                          analytics.simulatedUsersCount > 0 ? styles.simBadgeActive : styles.simBadgeIdle,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.simBadgeText,
+                            analytics.simulatedUsersCount > 0 ? styles.simBadgeTextActive : styles.simBadgeTextIdle,
+                          ]}
+                        >
+                          {analytics.simulatedUsersCount > 0 ? 'Когорта активна' : 'Базовый стенд'}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.muted}>
+                      {analytics.simulatedUsersCount > 0
+                        ? `Активна когорта: ${analytics.simulatedUsersCount} чел. за 30 дн.`
+                        : 'Базовый стенд: только реальные демо-аккаунты'}
+                    </Text>
+
+                    {!!simResult && (
+                      <View style={styles.simResultBox}>
+                        <Text style={styles.simResultText} numberOfLines={2}>
+                          {simResult}
+                        </Text>
+                      </View>
+                    )}
+
+                    <View style={styles.simButtonsRow}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={busy}
+                        style={[styles.simPrimaryBtn, busy && styles.simBtnDisabled]}
+                        onPress={() =>
+                          void runAdminAction(async () => {
+                            const res = await adminSimulateCohort();
+                            setSimResult(res.message);
+                            return res.message;
+                          }, 'Симуляция когорты выполнена')
+                        }
+                      >
+                        <Text style={styles.simPrimaryText} numberOfLines={1}>
+                          Запустить 100 чел. · 30 дн.
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={busy || analytics.simulatedUsersCount === 0}
+                        style={[
+                          styles.simDangerBtn,
+                          (busy || analytics.simulatedUsersCount === 0) && styles.simBtnDisabled,
+                        ]}
+                        onPress={() =>
+                          void runAdminAction(async () => {
+                            const res = await adminRollbackSimulation();
+                            setSimResult(res.message);
+                            return res.message;
+                          }, 'Симуляция откатана')
+                        }
+                      >
+                        <Text style={styles.simDangerText} numberOfLines={1}>
+                          Откатить симуляцию
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <View style={styles.card}>
                     <Text style={styles.sectionTitle}>Динамика оплат за 7 дней</Text>
-                    <Text style={styles.muted}>Зелёный — оплата улыбкой · серый — картой</Text>
+                    <Text style={styles.muted}>Зелёный: оплата улыбкой · серый: картой</Text>
                     <View style={{ marginTop: 8 }}>
                       <BarChart7Days data={analytics.dailySeries} />
                     </View>
@@ -433,7 +506,7 @@ export default function AdminScreen() {
                       onPress={() =>
                         void runAdminAction(async () => {
                           const res = await adminRunLuckyDraw(drawTargetId || undefined);
-                          return `Победитель: ${res.winnerName} (${res.shop}) — +${res.prizeBonuses} Спасибо заморожено на 14 дн.`;
+                          return `Победитель: ${res.winnerName} (${res.shop}), +${res.prizeBonuses} Спасибо заморожено на 14 дн.`;
                         }, 'Розыгрыш проведён')
                       }
                     />
@@ -642,7 +715,7 @@ export default function AdminScreen() {
                         {
                           label: 'Мягкое: можно улыбкой',
                           title: 'На этой кассе можно улыбкой',
-                          body: 'Оплатите следующую покупку улыбкой — без карты и телефона, с бонусами Спасибо!',
+                          body: 'Оплатите следующую покупку улыбкой: без карты и телефона, с бонусами Спасибо!',
                         },
                         {
                           label: 'Напоминание о серии',
@@ -650,9 +723,9 @@ export default function AdminScreen() {
                           body: 'Сделайте 1 оплату улыбкой сегодня от 150 ₽, чтобы не прервать серию и получить бонусы.',
                         },
                         {
-                          label: 'Бонус за активность',
+                          label: 'Купон за испытание',
                           title: 'До награды остался шаг',
-                          body: 'Загляните в испытания недели — за выполнение ждёт +150 Спасибо и шанс ×3.',
+                          body: 'Загляните в испытания недели: за выполнение ждут купоны партнёров и +50 очков лиги.',
                         },
                       ].map((preset) => (
                         <TouchableOpacity
@@ -842,24 +915,24 @@ export default function AdminScreen() {
               {/* TAB 5: НАСТРОЙКИ */}
               {tab === 'config' && (
                 <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Награды за серию и испытания</Text>
+                  <Text style={styles.sectionTitle}>Параметры серии, испытаний и чека</Text>
                   <View style={styles.gridRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>3 дня (Спасибо)</Text>
+                      <Text style={styles.inputLabel}>3 дня (бонус)</Text>
                       <TextInput style={styles.input} keyboardType="numeric" value={cfg3} onChangeText={setCfg3} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>10 дней (Спасибо)</Text>
+                      <Text style={styles.inputLabel}>10 дней (бонус)</Text>
                       <TextInput style={styles.input} keyboardType="numeric" value={cfg10} onChangeText={setCfg10} />
                     </View>
                   </View>
                   <View style={styles.gridRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>30 дней (Спасибо)</Text>
+                      <Text style={styles.inputLabel}>30 дней (бонус)</Text>
                       <TextInput style={styles.input} keyboardType="numeric" value={cfg30} onChangeText={setCfg30} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>100 дней (Спасибо)</Text>
+                      <Text style={styles.inputLabel}>100 дней (бонус)</Text>
                       <TextInput style={styles.input} keyboardType="numeric" value={cfg100} onChangeText={setCfg100} />
                     </View>
                   </View>
@@ -906,31 +979,46 @@ export default function AdminScreen() {
 const dark = '#102B25';
 const green = '#148F2C';
 
+const cardFlat = {
+  backgroundColor: '#FFFFFF',
+  borderRadius: 24,
+  borderWidth: 1,
+  borderColor: 'rgba(15,42,34,0.06)',
+};
+
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  safe: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40, gap: 12 },
-  title: { fontFamily: 'OpenSans_700Bold', fontSize: 26, color: dark },
+  page: { flex: 1, backgroundColor: '#F2F4F3' },
+  safe: { flex: 1, zIndex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40, gap: 12 },
+  title: { fontFamily: 'OpenSans_700Bold', fontSize: 30, color: '#000000' },
   subtitle: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#506761', marginTop: -6 },
   muted: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#506761' },
 
-  tabsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
-  tabChip: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 9 },
-  tabChipActive: { backgroundColor: '#DCFCE7', borderColor: green },
+  tabsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, paddingRight: 16 },
+  tabChip: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(15,42,34,0.06)',
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  tabChipActive: { backgroundColor: '#DCFCE7', borderColor: 'rgba(20,143,44,0.22)' },
   tabChipText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark },
   tabChipTextActive: { color: green },
 
-  banner: { backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: green, borderRadius: 14, padding: 12 },
+  banner: { backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: green, borderRadius: 16, padding: 12 },
   bannerText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: dark },
 
   gridRow: { flexDirection: 'row', gap: 10 },
-  kpiCard: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, borderWidth: 1, borderColor: '#E5E7EB' },
+  kpiCard: { ...cardFlat, flex: 1, padding: 16 },
   kpiValue: { fontFamily: 'OpenSans_700Bold', fontSize: 22, color: green },
   kpiLabel: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark, marginTop: 2 },
   kpiHint: { fontFamily: 'OpenSans_400Regular', fontSize: 11, color: '#64748B', marginTop: 2 },
 
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#E5E7EB' },
-  subCard: { backgroundColor: '#F8FAFC', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: '#E5E7EB', marginTop: 10 },
+  card: { ...cardFlat, padding: 18 },
+  subCard: { backgroundColor: '#F8FAFC', borderRadius: 16, padding: 12, marginTop: 10 },
   sectionTitle: { fontFamily: 'OpenSans_700Bold', fontSize: 18, color: dark, marginBottom: 4 },
 
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -964,6 +1052,50 @@ const styles = StyleSheet.create({
   smallRedText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: '#B91C1C' },
   smallOutlineBtn: { borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
   smallOutlineText: { fontFamily: 'OpenSans_700Bold', fontSize: 12, color: dark },
+
+  simHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 },
+  simBadge: { borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4 },
+  simBadgeActive: { backgroundColor: '#DCFCE7' },
+  simBadgeIdle: { backgroundColor: '#F1F5F9' },
+  simBadgeText: { fontFamily: 'OpenSans_700Bold', fontSize: 11 },
+  simBadgeTextActive: { color: green },
+  simBadgeTextIdle: { color: '#475569' },
+  simResultBox: {
+    marginTop: 10,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  simResultText: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12.5, color: dark },
+  simButtonsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  simPrimaryBtn: {
+    flex: 1,
+    minWidth: 170,
+    backgroundColor: green,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  simPrimaryText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#FFFFFF' },
+  simDangerBtn: {
+    flex: 1,
+    minWidth: 150,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  simDangerText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#DC2626' },
+  simBtnDisabled: { opacity: 0.45 },
 
   errorText: { fontFamily: 'OpenSans_700Bold', fontSize: 15, color: '#B91C1C' },
 });

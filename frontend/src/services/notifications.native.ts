@@ -13,11 +13,12 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function showSystemNotice(notice: PaymentNotice) {
+export async function showSystemNotice(notice: PaymentNotice & { kind?: string }) {
   showInAppToast(notice);
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(channel, {
       name: 'Демооплаты СберУлыбки',
+      // eslint-disable-next-line import/namespace -- Expo re-exports this enum from a .types module.
       importance: Notifications.AndroidImportance.HIGH,
     });
   }

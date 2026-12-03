@@ -1,5 +1,11 @@
+import asyncio
+import atexit
 import os
+import shutil
+import sqlite3
 import sys
+import tempfile
+import time
 import types
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -8,11 +14,16 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-if "asyncpg" not in sys.modules:
-    try:
-        __import__("asyncpg")
-    except ImportError:
-        os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
+_TEST_TMP_DIR = Path(tempfile.mkdtemp(prefix="smile_test_"))
+_TEST_DB_PATH = _TEST_TMP_DIR / "test_gamification.db"
+os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{_TEST_DB_PATH.as_posix()}")
+
+
+def _cleanup_tmp_db():
+    shutil.rmtree(_TEST_TMP_DIR, ignore_errors=True)
+
+
+atexit.register(_cleanup_tmp_db)
 
 if "pwdlib" not in sys.modules:
     try:
@@ -36,12 +47,14 @@ if "pwdlib" not in sys.modules:
 
 from app.main import app  # noqa: E402
 from app.modules.smile import repository, services  # noqa: E402
-from app.modules.smile.schemas import AdminOverview, Dashboard, League, Profile  # noqa: E402
+from app.modules.smile.schemas import AdminOverview, Dashboard, League, Profile, TrustUpdate  # noqa: E402
+from pydantic import ValidationError  # noqa: E402
 from app.modules.smile.services import (  # noqa: E402
     MOSCOW,
     achievements,
     expected_league_reward,
     streak_rewards,
+    streak_multiplier,
     trials,
 )
 
@@ -49,13 +62,45 @@ from app.modules.smile.services import (  # noqa: E402
 def test_streak_and_trials_progression():
     cfg = {"streak_3": 15, "streak_10": 40, "streak_30": 100, "streak_100": 1000, "trial_share": 50, "trial_five": 100}
     sr = {item.days: item for item in streak_rewards(current=5, best=5, claimed={3}, config=cfg)}
-    assert sr[3].done and sr[3].claimed and sr[3].bonus == 15
-    assert not sr[10].done and sr[10].progress == 5 and sr[10].bonus == 40
+    assert sr[3].done and sr[3].claimed and sr[3].bonus == 0
+    assert not sr[10].done and sr[10].progress == 5 and sr[10].bonus == 0
     assert [s.days for s in streak_rewards(1, 1, set(), cfg)] == [3, 10, 30, 100]
+    assert [sr[d].multiplier for d in (3, 10, 30, 100)] == [2, 3, 4, 5]
+    assert [sr[d].chancePercent for d in (3, 10, 30, 100)] == ["1,00%", "1,50%", "2,00%", "2,50%"]
+    assert [streak_multiplier(n) for n in (0, 2, 3, 9, 10, 29, 30, 99, 100, 500)] == [1, 1, 2, 2, 3, 3, 4, 4, 5, 5]
 
     tr = {item.id: item for item in trials(total=7, smiles=5, qualified=5, claimed={"share"}, config=cfg)}
-    assert tr["share"].claimed and tr["share"].bonus == 50
-    assert tr["five-smiles"].done and not tr["five-smiles"].claimed and tr["five-smiles"].bonus == 100
+    assert tr["share"].claimed and tr["share"].bonus == 0
+    assert tr["five-smiles"].done and not tr["five-smiles"].claimed and tr["five-smiles"].bonus == 0
+    assert (tr["share"].couponShop, tr["share"].couponDiscount, tr["share"].couponCode, tr["share"].partnerKey) == (
+        "Купер", "−20%", "KUPER-SMILE20", "kuper",
+    )
+    assert (tr["five-smiles"].couponShop, tr["five-smiles"].couponCode, tr["five-smiles"].partnerKey) == (
+        "Яндекс Еда", "EDA-SMILE15", "yandexeda",
+    )
+
+    cps = {c.id: c for c in services.coupons({"share"}, False)}
+    assert set(cps) == {"share", "five-smiles", "weekly-all"}
+    assert cps["share"].unlocked and not cps["five-smiles"].unlocked and not cps["weekly-all"].unlocked
+    assert cps["five-smiles"].sourceTitle == "Испытание «Пять улыбок»"
+    assert cps["weekly-all"].code == "OKKO-SMILE30" and cps["weekly-all"].sourceTitle == "Все испытания недели"
+    assert services.coupons({"share", "five-smiles"}, True)[2].unlocked
+
+
+def test_reward_history_hides_zero_bonus():
+    stamp = datetime(2026, 12, 1, 12, 0, tzinfo=MOSCOW)
+    history = services.reward_history(
+        [{"week_start": "2026-11-30", "trial": "share", "bonus": 0, "claimed_at": stamp}],
+        [{"days": 3, "bonus": 0, "claimed_at": stamp}, {"days": 10, "bonus": 40, "claimed_at": stamp}],
+        [{"id": "l1", "status": "refunded", "amount": 0, "title": "Возврат", "created_at": stamp}],
+    )
+    assert {r.id for r in history} == {"streak-10", "l1"}
+
+
+def test_notification_texts_are_short():
+    for method in ("smile", "card"):
+        note = services.payment_notification("op-1", method)
+        assert len(note.title) <= 40 and len(note.body) <= 100, (note.title, note.body)
 
 
 def test_achievements_unlock():
@@ -83,7 +128,7 @@ def test_expected_league_rewards():
 
 
 def test_app_routes_and_schemas():
-    route_paths = {route.path for route in app.routes}
+    route_paths = set(app.openapi()["paths"])
     expected = {
         "/api/demo/home",
         "/api/demo/payments",
@@ -110,8 +155,19 @@ def test_app_routes_and_schemas():
         "/api/demo/admin/payments/{account_id}/{payment_id}/release",
         "/api/demo/admin/payments/{account_id}/{payment_id}/refund",
         "/api/demo/admin/analytics",
+        "/api/demo/admin/simulate-cohort",
+        "/api/demo/admin/rollback-simulation",
     }
     assert expected.issubset(route_paths)
+
+    for valid_limit in (0, 100, 1500, 100000):
+        assert TrustUpdate(noPinLimit=valid_limit).noPinLimit == valid_limit
+    for invalid_limit in (-10, 1, 50, 99, 100001):
+        try:
+            TrustUpdate(noPinLimit=invalid_limit)
+            raise AssertionError(f"Expected ValidationError for {invalid_limit}")
+        except ValidationError:
+            pass
 
     d = Dashboard(
         smiles=5, total=7, percent=71, qualified=4, streak=5, multiplier=2,
@@ -198,6 +254,11 @@ def test_dashboard_builder_async():
         assert len(result.trials) == 2
         assert [s.days for s in result.streakRewards] == [3, 10, 30, 100]
         assert len(result.achievements) == 6
+        assert result.streak == 5 and result.multiplier == streak_multiplier(result.streak) == 2
+        assert [c.id for c in result.coupons] == ["share", "five-smiles", "weekly-all"]
+        assert not any(c.unlocked for c in result.coupons)
+        assert all(t.bonus == 0 and t.couponCode for t in result.trials)
+        assert all(s.bonus == 0 for s in result.streakRewards)
 
         # Verify refunded checks are excluded from pending hold and weekly share,
         # while preserving earned achievements and user streak (fair SberSpasibo rule).
@@ -215,7 +276,7 @@ def test_dashboard_builder_async():
             res2 = stop.value
         assert (res2.smiles, res2.total, res2.qualified, res2.percent) == (5, 7, 4, 71)
         assert res2.pendingBonuses == 86822
-        assert res2.streak == 5
+        assert res2.streak == 5 and res2.multiplier == 2
         assert {a.id for a in res2.achievements if a.earned} == {"first-smile", "streak-3", "five-shops"}
         assert any(p.id == "ref-1" and p.refunded for p in res2.history)
     finally:
@@ -223,10 +284,167 @@ def test_dashboard_builder_async():
             setattr(repository, k, v)
 
 
+def test_fmt_shop_and_real_sqlite_claims():
+    assert repository.fmt_shop("Кофейня «Север»") == "Кофейня «Север»"
+    assert repository.fmt_shop('Кафе "Луч"') == 'Кафе "Луч"'
+    assert repository.fmt_shop("Зелёный маркет") == "«Зелёный маркет»"
+
+    from fastapi.testclient import TestClient
+    import dev_server
+    from app.core.db import engine
+
+    # Pre-seed legacy tables with CHECK(bonus > 0) to verify automatic SQLite rebuild.
+    conn = sqlite3.connect(_TEST_DB_PATH)
+    try:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS smile_accounts (
+                id text PRIMARY KEY,
+                login varchar(32) NOT NULL UNIQUE,
+                name varchar(60) NOT NULL,
+                password_hash text NOT NULL,
+                bonus_adjustment integer NOT NULL DEFAULT 0,
+                is_admin integer NOT NULL DEFAULT 0,
+                no_pin_limit integer NOT NULL DEFAULT 1000,
+                smile_paused integer NOT NULL DEFAULT 0,
+                biometrics_enabled integer NOT NULL DEFAULT 1,
+                created_at text NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS smile_trial_rewards (
+                account_id text NOT NULL REFERENCES smile_accounts(id) ON DELETE CASCADE,
+                week_start text NOT NULL,
+                trial varchar(32) NOT NULL,
+                bonus integer NOT NULL CHECK(bonus > 0),
+                claimed_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (account_id, week_start, trial)
+            );
+            CREATE TABLE IF NOT EXISTS smile_streak_rewards (
+                account_id text NOT NULL REFERENCES smile_accounts(id) ON DELETE CASCADE,
+                days integer NOT NULL,
+                bonus integer NOT NULL CHECK(bonus > 0),
+                claimed_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (account_id, days)
+            );
+        """)
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        asyncio.run(dev_server.init_local_db(reset=True))
+
+        conn = sqlite3.connect(_TEST_DB_PATH)
+        try:
+            schemas = dict(conn.execute(
+                "SELECT name, sql FROM sqlite_master WHERE type='table' AND name IN ('smile_trial_rewards', 'smile_streak_rewards')"
+            ).fetchall())
+        finally:
+            conn.close()
+        assert "bonus >= 0" in schemas["smile_trial_rewards"] and "bonus > 0" not in schemas["smile_trial_rewards"]
+        assert "bonus >= 0" in schemas["smile_streak_rewards"] and "bonus > 0" not in schemas["smile_streak_rewards"]
+
+        with TestClient(app) as client:
+            login_res = client.post("/api/demo/auth/login", json={"login": "marina", "password": "demo12345"})
+            assert login_res.status_code == 200, login_res.text
+            auth_data = login_res.json()
+            headers = {"Authorization": f"Bearer {auth_data['token']}"}
+            uid = auth_data["account"]["id"]
+
+            trial_res = client.post("/api/demo/trials/share/claim", headers=headers)
+            assert trial_res.status_code == 200, trial_res.text
+            trial_data = trial_res.json()
+            share_coupon = next(c for c in trial_data["coupons"] if c["id"] == "share")
+            assert share_coupon["unlocked"] is True
+            assert any(n["kind"] == "coupon" for n in trial_data["inbox"])
+
+            streak_res = client.post("/api/demo/streak/3/claim", headers=headers)
+            assert streak_res.status_code == 200, streak_res.text
+            streak_data = streak_res.json()
+            sr3 = next(s for s in streak_data["streakRewards"] if s["days"] == 3)
+            assert sr3["claimed"] is True
+
+            pay_res = client.post(
+                f"/api/demo/admin/users/{uid}/payment",
+                headers=headers,
+                json={"amountRub": 300, "method": "smile", "shop": "Кофейня «Север»", "luckyWin": True},
+            )
+            assert pay_res.status_code == 200, pay_res.text
+            op_id = pay_res.json()["operationId"]
+
+            rel_res = client.post(f"/api/demo/admin/payments/{uid}/{op_id}/release", headers=headers)
+            assert rel_res.status_code == 200, rel_res.text
+
+            home_res = client.get("/api/demo/home", headers=headers)
+            assert home_res.status_code == 200, home_res.text
+            inbox = home_res.json()["inbox"]
+            lucky_notes = [n for n in inbox if n["kind"] == "lucky_win"]
+            release_notes = [n for n in inbox if n["kind"] == "release"]
+            assert lucky_notes and release_notes
+            for n in [*lucky_notes, *release_notes]:
+                assert "««" not in n["body"] and "»»" not in n["body"], n["body"]
+                assert "Кофейня «Север»" in n["body"], n["body"]
+
+            # Flexible / disabled payment limit (0 or 100..100000)
+            for valid_lim in (0, 100, 1500, 100000):
+                tr_res = client.patch("/api/demo/trust", headers=headers, json={"noPinLimit": valid_lim})
+                assert tr_res.status_code == 200, tr_res.text
+                assert tr_res.json()["noPinLimit"] == valid_lim
+            for bad_lim in (50, -10, 100001):
+                bad_res = client.patch("/api/demo/trust", headers=headers, json={"noPinLimit": bad_lim})
+                assert bad_res.status_code == 422, bad_res.text
+
+            # 100-user 30-day cohort simulation + rollback
+            pre_analytics = client.get("/api/demo/admin/analytics", headers=headers).json()
+            pre_total = pre_analytics["totalUsers"]
+            assert pre_analytics["simulatedUsersCount"] == 0
+            pre_league_size = client.get("/api/demo/league", headers=headers).json()["size"]
+
+            t0 = time.perf_counter()
+            sim_res = client.post("/api/demo/admin/simulate-cohort", headers=headers)
+            sim_elapsed = time.perf_counter() - t0
+            assert sim_res.status_code == 200, sim_res.text
+            sim_data = sim_res.json()
+            assert sim_data["simulatedUsers"] == 100
+            assert sim_data["paymentsCreated"] >= 800
+            assert sim_data["drawsCreated"] == 8
+            assert sim_data["refundsCreated"] == 4
+            assert sim_elapsed < 2.0, f"Simulation too slow: {sim_elapsed:.3f}s"
+
+            post_analytics = client.get("/api/demo/admin/analytics", headers=headers).json()
+            assert post_analytics["simulatedUsersCount"] == 100
+            assert post_analytics["totalUsers"] == pre_total + 100
+            assert post_analytics["totalUsers"] >= 100
+
+            sim_league_size = client.get("/api/demo/league", headers=headers).json()["size"]
+            assert sim_league_size == pre_league_size, (sim_league_size, pre_league_size)
+
+            # Idempotent re-run
+            sim_res2 = client.post("/api/demo/admin/simulate-cohort", headers=headers)
+            assert sim_res2.status_code == 200, sim_res2.text
+            assert client.get("/api/demo/admin/analytics", headers=headers).json()["totalUsers"] == pre_total + 100
+
+            # Rollback simulation
+            rb_res = client.post("/api/demo/admin/rollback-simulation", headers=headers)
+            assert rb_res.status_code == 200, rb_res.text
+            assert rb_res.json()["removedUsers"] == 100
+
+            restored_analytics = client.get("/api/demo/admin/analytics", headers=headers).json()
+            assert restored_analytics["simulatedUsersCount"] == 0
+            assert restored_analytics["totalUsers"] == pre_total
+
+            user_logins = {u["login"] for u in client.get("/api/demo/admin/users", headers=headers).json()}
+            assert {"marina", "artem", "admin"}.issubset(user_logins)
+            assert not any(l.startswith("sim_") for l in user_logins)
+    finally:
+        asyncio.run(engine.dispose())
+
+
 if __name__ == "__main__":
     test_streak_and_trials_progression()
+    test_reward_history_hides_zero_bonus()
+    test_notification_texts_are_short()
     test_achievements_unlock()
     test_expected_league_rewards()
     test_app_routes_and_schemas()
     test_dashboard_builder_async()
+    test_fmt_shop_and_real_sqlite_claims()
     print("ALL_TESTS_OK")

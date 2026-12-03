@@ -85,14 +85,14 @@ DDL_STATEMENTS = [
         account_id text NOT NULL REFERENCES smile_accounts(id) ON DELETE CASCADE,
         week_start text NOT NULL,
         trial varchar(32) NOT NULL,
-        bonus integer NOT NULL CHECK(bonus > 0),
+        bonus integer NOT NULL CHECK(bonus >= 0),
         claimed_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (account_id, week_start, trial)
     )""",
     """CREATE TABLE IF NOT EXISTS smile_streak_rewards (
         account_id text NOT NULL REFERENCES smile_accounts(id) ON DELETE CASCADE,
         days integer NOT NULL,
-        bonus integer NOT NULL CHECK(bonus > 0),
+        bonus integer NOT NULL CHECK(bonus >= 0),
         claimed_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (account_id, days)
     )""",
@@ -141,10 +141,46 @@ DDL_STATEMENTS = [
 ]
 
 
+_REWARD_TABLES_DDL = {
+    "smile_trial_rewards": """CREATE TABLE smile_trial_rewards_new (
+        account_id text NOT NULL REFERENCES smile_accounts(id) ON DELETE CASCADE,
+        week_start text NOT NULL,
+        trial varchar(32) NOT NULL,
+        bonus integer NOT NULL CHECK(bonus >= 0),
+        claimed_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (account_id, week_start, trial)
+    )""",
+    "smile_streak_rewards": """CREATE TABLE smile_streak_rewards_new (
+        account_id text NOT NULL REFERENCES smile_accounts(id) ON DELETE CASCADE,
+        days integer NOT NULL,
+        bonus integer NOT NULL CHECK(bonus >= 0),
+        claimed_at text NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (account_id, days)
+    )""",
+}
+
+
+async def _migrate_zero_bonus_tables(db):
+    """Rebuild legacy SQLite reward tables if they still enforce CHECK(bonus > 0)."""
+    rows = (await db.execute(text(
+        "SELECT name, sql FROM sqlite_master WHERE type='table' AND name IN ('smile_trial_rewards', 'smile_streak_rewards')"
+    ))).mappings().all()
+    for row in rows:
+        name = row["name"]
+        sql = row["sql"] or ""
+        if "bonus > 0" in sql and name in _REWARD_TABLES_DDL:
+            await db.execute(text(f"DROP TABLE IF EXISTS {name}_new"))
+            await db.execute(text(_REWARD_TABLES_DDL[name]))
+            await db.execute(text(f"INSERT INTO {name}_new SELECT * FROM {name}"))
+            await db.execute(text(f"DROP TABLE {name}"))
+            await db.execute(text(f"ALTER TABLE {name}_new RENAME TO {name}"))
+
+
 async def init_local_db(reset: bool = False):
     async with engine.begin() as db:
         for stmt in DDL_STATEMENTS:
             await db.execute(text(stmt))
+        await _migrate_zero_bonus_tables(db)
         cols = {
             row[1]
             for row in (await db.execute(text("PRAGMA table_info(smile_payments)"))).all()

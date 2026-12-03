@@ -20,7 +20,7 @@ export default function LoginScreen() {
     if (busy) return;
     setError('');
     if (!demo && (!/^[a-zA-Z0-9_]{3,32}$/.test(login.trim()) || password.length < 8 || (signup && name.trim().length < 2))) {
-      setError('Логин — от 3 латинских букв или цифр, пароль — от 8 символов.');
+      setError('Логин от 3 латинских букв или цифр, пароль от 8 символов.');
       return;
     }
     setBusy(true);
@@ -39,27 +39,26 @@ export default function LoginScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <View style={styles.screen}>
       <GradientCard />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <ButtonLink
-          title="‹ СберБанк Онлайн"
-          variant="outline"
-          disabled={busy}
-          onPress={closeMiniApp}
-          style={{ alignSelf: 'flex-start' }}
-        />
-        <FadeInItem delay={0}>
-          <View style={styles.brandRow}>
-            <View style={styles.logoBox}>
-              <SmileBrandIcon size={28} />
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+          <ButtonLink
+            title="‹ СберБанк Онлайн"
+            variant="outline"
+            disabled={busy}
+            onPress={closeMiniApp}
+            style={{ alignSelf: 'flex-start' }}
+          />
+          <FadeInItem delay={0}>
+            <View style={styles.brandRow}>
+              <SmileBrandIcon size={58} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.title}>СберУлыбка</Text>
+                <Text style={styles.sub}>Серии оплат, купоны партнёров и лига</Text>
+              </View>
             </View>
-            <View>
-              <Text style={styles.title}>СберУлыбка</Text>
-              <Text style={styles.sub}>Серии оплат, бонусы Спасибо и лига</Text>
-            </View>
-          </View>
-        </FadeInItem>
+          </FadeInItem>
 
         <FadeInItem delay={60}>
           <View style={styles.card}>
@@ -128,35 +127,27 @@ export default function LoginScreen() {
               onPress={() => submit('artem')}
             />
           </View>
-        </FadeInItem>
-      </ScrollView>
-    </SafeAreaView>
+          </FadeInItem>
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f1f7f4' },
-  content: { padding: 18, gap: 14, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
-  logoBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: { fontFamily: 'OpenSans_700Bold', fontSize: 28, color: '#102B25' },
-  heading: { fontFamily: 'OpenSans_700Bold', fontSize: 18, color: '#102B25', marginBottom: 4 },
+  screen: { flex: 1, backgroundColor: '#F2F4F3' },
+  safeArea: { flex: 1, zIndex: 1 },
+  content: { padding: 16, gap: 14, maxWidth: 480, width: '100%', alignSelf: 'center' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 14 },
+  title: { fontFamily: 'OpenSans_700Bold', fontSize: 30, color: '#000000' },
+  heading: { fontFamily: 'OpenSans_700Bold', fontSize: 20, color: '#102B25', marginBottom: 4 },
   sub: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#25473E' },
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 20,
-    padding: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: 'rgba(15,42,34,0.06)',
+    padding: 18,
   },
   label: { fontFamily: 'OpenSans_600SemiBold', marginTop: 10, marginBottom: 4, color: '#102B25', fontSize: 13 },
   input: {

@@ -80,7 +80,7 @@ export const ButtonLink: React.FC<ButtonProps> = ({
         {loading ? (
           <ActivityIndicator
             size="small"
-            color={variant === 'primary' ? '#ffffff' : '#14684D'}
+            color={variant === 'primary' ? '#ffffff' : '#148F2C'}
           />
         ) : (
           <>
@@ -112,23 +112,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 18,
     marginTop: 12,
-    borderRadius: 10,
-    minHeight: 46,
+    borderRadius: 16,
+    minHeight: 48,
   },
   primary: {
     backgroundColor: '#148F2C',
   },
   secondary: {
     backgroundColor: '#D7FC79',
-    borderRadius: 14,
+    borderRadius: 16,
   },
   outline: {
     backgroundColor: 'transparent',
     borderWidth: 1.5,
-    borderColor: '#14684D',
+    borderColor: '#148F2C',
   },
 
   pressed: {
@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
   },
   textBase: {
     fontFamily: 'OpenSans_700Bold',
-    fontSize: 14,
+    fontSize: 15,
   },
   primaryText: {
     color: '#FFFFFF',
@@ -154,6 +154,6 @@ const styles = StyleSheet.create({
     color: '#103D32',
   },
   outlineText: {
-    color: '#14684D',
+    color: '#148F2C',
   },
 });
