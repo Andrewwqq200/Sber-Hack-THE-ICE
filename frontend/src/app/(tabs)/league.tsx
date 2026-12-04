@@ -150,6 +150,7 @@ export default function LeagueScreen() {
                       <View style={styles.main}>
                         <Text style={styles.place}>{me.rank}-е место</Text>
                         <Text style={styles.muted}>{me.points} очков среди {ranking.size} участников</Text>
+                        {rewardOf(me) === 0 && <Text style={styles.muted}>Бонусы получают первые 5 мест</Text>}
                       </View>
                       <Reward person={me} />
                     </View>

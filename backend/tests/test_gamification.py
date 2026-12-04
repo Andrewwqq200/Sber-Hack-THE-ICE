@@ -122,8 +122,9 @@ def test_expected_league_rewards():
     assert expected_league_reward(1, 750) == (2000, "+2 000 Спасибо")
     assert expected_league_reward(2, 650) == (1200, "+1 200 Спасибо")
     assert expected_league_reward(3, 600) == (800, "+800 Спасибо")
-    assert expected_league_reward(7, 200) == (100, "+100 Спасибо")
-    assert expected_league_reward(150, 50) == (10, "+10 Спасибо")
+    assert expected_league_reward(4, 550) == (600, "+600 Спасибо")
+    assert expected_league_reward(5, 500) == (400, "+400 Спасибо")
+    assert expected_league_reward(6, 450) == (0, None)
     assert expected_league_reward(1, 0) == (0, None)
 
 
