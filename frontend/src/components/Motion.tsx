@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image'
 
 export interface ToastPayload {
   id: string;
@@ -38,28 +39,23 @@ export function triggerHaptic(kind: 'light' | 'success' = 'light') {
 }
 
 export function SmileBrandIcon({ size = 38 }: { size?: number }) {
-  const rawId = useId();
-  const gradId = `smileBrandGrad_${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-
   return (
-    <Svg width={size} height={size} viewBox="0 0 127 127" fill="none">
-      <Defs>
-        <LinearGradient id={gradId} x1="20" y1="62.1182" x2="108.024" y2="65.2632" gradientUnits="userSpaceOnUse">
-          <Stop offset="0" stopColor="#17B342" />
-          <Stop offset="0.52" stopColor="#148F2C" />
-          <Stop offset="1" stopColor="#055E62" />
-        </LinearGradient>
-      </Defs>
-      <Circle cx="63.5" cy="63.5" r="63.5" fill="#FFFFFF" />
-      <Path
-        d="M41 51V47C41 44.2386 43.2386 42 46 42C48.7614 42 51 44.2386 51 47V51C51 53.7614 48.7614 56 46 56C43.2386 56 41 53.7614 41 51ZM76 51V47C76 44.2386 78.2386 42 81 42C83.7614 42 86 44.2386 86 47V51C86 53.7614 83.7614 56 81 56C78.2386 56 76 53.7614 76 51Z"
-        fill={`url(#${gradId})`}
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: '#FFFFFF',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Image
+        source={require('@/assets/icons/pngs/logo67.png')}
+        style={{ width: 24, height: 24 }}
+        contentFit="contain"
       />
-      <Path
-        d="M96.0476 61.3125C96.4273 58.5773 98.9521 56.6682 101.687 57.0479C104.422 57.4276 106.332 59.9523 105.952 62.6875C104.372 74.0703 99.6797 83.2825 92.1365 89.6201C84.6157 95.9389 74.7388 99 63.4998 99C52.2607 99 42.3838 95.9389 34.8631 89.6201C27.3198 83.2825 22.6278 74.0703 21.0476 62.6875C20.6679 59.9523 22.5771 57.4276 25.3123 57.0479C28.0475 56.6682 30.5722 58.5773 30.9519 61.3125C32.2564 70.709 35.9783 77.4964 41.2957 81.9639C46.6354 86.4502 54.0658 89 63.4998 89C72.9337 89 80.3641 86.4502 85.7039 81.9639C91.0212 77.4964 94.7432 70.709 96.0476 61.3125Z"
-        fill={`url(#${gradId})`}
-      />
-    </Svg>
+    </View>
   );
 }
 

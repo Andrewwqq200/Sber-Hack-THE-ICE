@@ -6,11 +6,11 @@ export interface RewardTier {
 }
 
 export const LEAGUE_REWARD_TIERS: RewardTier[] = [
-  { from: 1, to: 1, bonus: 2000 },
-  { from: 2, to: 2, bonus: 1200 },
-  { from: 3, to: 3, bonus: 800 },
-  { from: 4, to: 4, bonus: 600 },
-  { from: 5, to: 5, bonus: 400 },
+  { from: 1, to: 1, bonus: 1500 },
+  { from: 2, to: 2, bonus: 800 },
+  { from: 3, to: 3, bonus: 500 },
+  { from: 4, to: 4, bonus: 400 },
+  { from: 5, to: 5, bonus: 300 },
 ];
 
 /** Сколько бонусов получит участник. Награды только у топ-5, без очков награды нет. */
@@ -20,4 +20,4 @@ export function getLeagueReward(rank: number, points: number): number {
 }
 
 export const LEAGUE_REWARD_DESCRIPTION =
-  'По итогам сезона бонусы Спасибо получают только первые 5 мест: 1-е место: 2 000, 2-е: 1 200, 3-е: 800, 4-е: 600, 5-е: 400. Личный лимит призов лиги: 4 000 бонусов Спасибо в год.';
+  'По итогам сезона бонусы Спасибо получают только первые 5 мест: 1-е место: 1 500, 2-е: 800, 3-е: 500, 4-е: 400, 5-е: 300. Личный лимит призов лиги: 4 000 бонусов Спасибо в год.';
