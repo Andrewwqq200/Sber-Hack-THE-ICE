@@ -201,7 +201,7 @@ export interface AnalyticsDailyPoint {
   label: string;
   smileCount: number;
   cardCount: number;
-  sharePercent: number;
+  sharePercent: number | null;
   volumeRub: number;
 }
 
@@ -215,8 +215,8 @@ export interface AdminAnalytics {
   mau: number;
   totalUsers: number;
   simulatedUsersCount: number;
-  retentionD7: number;
-  retentionD30: number;
+  retentionD7: number | null;
+  retentionD30: number | null;
   smileSharePercent: number;
   engagementPercent: number;
   baselineActivePercent: number;

@@ -13,7 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { loadHome, updateTrust } from '@/api/home';
 import { DetailSheet } from '@/components/demo-ui';
@@ -64,9 +64,11 @@ const questions: InfoItem[] = [
 ];
 
 export default function TrustScreen() {
+  const { top } = useSafeAreaInsets();
   const { syncFromDashboard } = useSession();
   const { data, error, reload } = useDemoData(loadHome);
   const [detail, setDetail] = useState<{ title: string; body: string } | null>(null);
+  const [expandedQuestion, setExpandedQuestion] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [limitModalOpen, setLimitModalOpen] = useState(false);
@@ -122,7 +124,7 @@ export default function TrustScreen() {
   return (
     <ThemedView style={styles.page}>
       <GradientCard />
-      <SafeAreaView style={styles.safeArea}>
+      <View style={[styles.safeArea, { paddingTop: top }]}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           <TopBar balance={data?.balance} pendingBonuses={data?.pendingBonuses} />
           <Text style={styles.title}>Доверие</Text>
@@ -202,12 +204,16 @@ export default function TrustScreen() {
 
               <FadeInItem delay={140}>
                 <Text style={styles.section}>Частые вопросы</Text>
-                <InfoList items={questions} onSelect={setDetail} />
+                <InfoList
+                  items={questions}
+                  expandedTitle={expandedQuestion}
+                  onSelect={(item) => setExpandedQuestion((current) => current === item.title ? null : item.title)}
+                />
               </FadeInItem>
             </>
           )}
         </ScrollView>
-      </SafeAreaView>
+      </View>
 
       <DetailSheet detail={detail} onClose={() => setDetail(null)} />
 

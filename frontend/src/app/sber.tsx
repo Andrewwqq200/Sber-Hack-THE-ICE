@@ -88,14 +88,8 @@ export default function SberScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={{fontFamily:'OpenSans_700Bold', fontSize: 20, marginBottom: 20}}>История</Text>
-          <View style={{flex: 1,flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0, 0, 0, 0.05)', borderRadius: 20, paddingHorizontal: 14, height: 48, marginBottom: 8}}></View>
-          <View style={{flex: 1,flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0, 0, 0, 0.05)', borderRadius: 20, paddingHorizontal: 14, height: 48, marginBottom: 8}}></View>
-          <View style={{flex: 1,flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0, 0, 0, 0.05)', borderRadius: 20, paddingHorizontal: 14, height: 48, marginBottom: 8}}></View>
-          <View style={{flexDirection: 'row', gap: 8}}>
-            <View style={{flex: 1,flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0, 0, 0, 0.05)', borderRadius: 20, paddingHorizontal: 14, height: 48, marginBottom: 8}}></View>
-            <View style={{flex: 1,flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0, 0, 0, 0.05)', borderRadius: 20, paddingHorizontal: 14, height: 48, marginBottom: 8}}></View>
-          </View>
+          <Text style={styles.sectionTitle}>История</Text>
+          <Text style={styles.historyHint}>История оплат улыбкой доступна в СберУлыбке после входа.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -113,6 +107,7 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, height: '100%', padding: 0, color: dark, fontFamily: 'OpenSans_400Regular', fontSize: 15 },
   pageTitle: { color: dark, fontFamily: 'OpenSans_700Bold', fontSize: 26 },
   sectionTitle: { color: dark, fontFamily: 'OpenSans_700Bold', fontSize: 20 },
+  historyHint: { color: '#506761', fontFamily: 'OpenSans_400Regular', fontSize: 13, marginTop: 6 },
   card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#E5E7EB' },
   services: { flexDirection: 'row' },
   service: { flex: 1, alignItems: 'center', gap: 6 },

@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { router } from 'expo-router';
 
 import {
@@ -100,33 +100,43 @@ function BarChart7Days({ data }: { data: AdminAnalytics['dailySeries'] }) {
 function ShareTrendLineChart({ data }: { data: AdminAnalytics['dailySeries'] }) {
   const width = 320;
   const height = 140;
-  const pts = data.map((d, idx) => {
-    const x = 30 + idx * 44;
-    const y = 112 - Math.round((d.sharePercent / 100) * 86);
-    return { ...d, x, y };
-  });
-  const poly = pts.map((p) => `${p.x},${p.y}`).join(' ');
+  const pts = data.map((day, idx) => ({
+    ...day,
+    x: 30 + idx * 44,
+    y: day.sharePercent === null ? null : 112 - Math.round((day.sharePercent / 100) * 86),
+  }));
 
   return (
     <Svg viewBox={`0 0 ${width} ${height}`} width="100%" height={145}>
       <Line x1="20" y1="26" x2={width - 14} y2="26" stroke="#F1F5F9" strokeWidth="1" strokeDasharray="3 3" />
       <Line x1="20" y1="69" x2={width - 14} y2="69" stroke="#F1F5F9" strokeWidth="1" strokeDasharray="3 3" />
       <Line x1="20" y1="112" x2={width - 14} y2="112" stroke="#E5E7EB" strokeWidth="1" />
-      <Polyline points={poly} fill="none" stroke="#148F2C" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      {pts.map((p) => (
-        <React.Fragment key={p.day}>
-          <Circle cx={p.x} cy={p.y} r="4.5" fill="#148F2C" stroke="#FFFFFF" strokeWidth="2" />
-          <SvgText x={p.x} y={Math.max(13, p.y - 8)} fontSize="9.5" fontWeight="700" fill="#148F2C" textAnchor="middle">
-            {p.sharePercent}%
-          </SvgText>
-          <SvgText x={p.x} y="130" fontSize="9.5" fill="#506761" textAnchor="middle">
-            {p.label}
-          </SvgText>
-        </React.Fragment>
-      ))}
+      {pts.map((point, index) => {
+        const previous = pts[index - 1];
+        return (
+          <React.Fragment key={point.day}>
+            {point.y !== null && previous?.y != null && (
+              <Line x1={previous.x} y1={previous.y} x2={point.x} y2={point.y} stroke="#148F2C" strokeWidth="3" />
+            )}
+            {point.y !== null && (
+              <>
+                <Circle cx={point.x} cy={point.y} r="4.5" fill="#148F2C" stroke="#FFFFFF" strokeWidth="2" />
+                <SvgText x={point.x} y={Math.max(13, point.y - 8)} fontSize="9.5" fontWeight="700" fill="#148F2C" textAnchor="middle">
+                  {point.sharePercent}%
+                </SvgText>
+              </>
+            )}
+            <SvgText x={point.x} y="130" fontSize="9.5" fill="#506761" textAnchor="middle">
+              {point.label}
+            </SvgText>
+          </React.Fragment>
+        );
+      })}
     </Svg>
   );
 }
+
+const formatRate = (rate: number | null) => rate === null ? '—' : rate + '%';
 
 export default function AdminScreen() {
   const { refreshStats } = useSession();
@@ -140,7 +150,6 @@ export default function AdminScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState('');
-  const [simResult, setSimResult] = useState('');
   const [error, setError] = useState('');
 
   // Custom payment form (arbitrary amount)
@@ -263,6 +272,7 @@ export default function AdminScreen() {
         id: 'adm-' + Date.now(),
         title: 'СберУлыбка · Админ-панель',
         body: resolved,
+        kind: 'admin',
       });
     } catch (e) {
       setBanner(e instanceof Error ? e.message : 'Ошибка выполнения операции');
@@ -324,15 +334,15 @@ export default function AdminScreen() {
                   <View style={styles.gridRow}>
                     <View style={styles.kpiCard}>
                       <Text style={styles.kpiValue}>{analytics.mau}</Text>
-                      <Text style={styles.kpiLabel}>MAU (активны 30 дн.)</Text>
-                      <Text style={styles.kpiHint}>из {analytics.totalUsers} участников</Text>
+                      <Text style={styles.kpiLabel}>MAU оплаты улыбкой</Text>
+                      <Text style={styles.kpiHint}>за 30 дней · из {analytics.totalUsers}</Text>
                     </View>
                     <View style={styles.kpiCard}>
                       <Text style={styles.kpiValue}>
-                        {analytics.retentionD7}% / {analytics.retentionD30}%
+                        {formatRate(analytics.retentionD7)} / {formatRate(analytics.retentionD30)}
                       </Text>
                       <Text style={styles.kpiLabel}>Retention D7 / D30</Text>
-                      <Text style={styles.kpiHint}>возвращаемость</Text>
+                      <Text style={styles.kpiHint}>Повторная оплата улыбкой · «—» при нехватке данных</Text>
                     </View>
                   </View>
 
@@ -374,14 +384,6 @@ export default function AdminScreen() {
                         : 'Базовый стенд: только реальные демо-аккаунты'}
                     </Text>
 
-                    {!!simResult && (
-                      <View style={styles.simResultBox}>
-                        <Text style={styles.simResultText} numberOfLines={2}>
-                          {simResult}
-                        </Text>
-                      </View>
-                    )}
-
                     <View style={styles.simButtonsRow}>
                       <TouchableOpacity
                         accessibilityRole="button"
@@ -389,9 +391,7 @@ export default function AdminScreen() {
                         style={[styles.simPrimaryBtn, busy && styles.simBtnDisabled]}
                         onPress={() =>
                           void runAdminAction(async () => {
-                            const res = await adminSimulateCohort();
-                            setSimResult(res.message);
-                            return res.message;
+                            return (await adminSimulateCohort()).message;
                           }, 'Симуляция когорты выполнена')
                         }
                       >
@@ -409,9 +409,7 @@ export default function AdminScreen() {
                         ]}
                         onPress={() =>
                           void runAdminAction(async () => {
-                            const res = await adminRollbackSimulation();
-                            setSimResult(res.message);
-                            return res.message;
+                            return (await adminRollbackSimulation()).message;
                           }, 'Симуляция откатана')
                         }
                       >
@@ -432,14 +430,14 @@ export default function AdminScreen() {
 
                   <View style={styles.card}>
                     <Text style={styles.sectionTitle}>Тренд доли оплат улыбкой (%)</Text>
-                    <Text style={styles.muted}>Влияние серий и испытаний на ежедневную привычку</Text>
+                    <Text style={styles.muted}>Разрыв линии означает, что в этот день оплат не было.</Text>
                     <View style={{ marginTop: 8 }}>
                       <ShareTrendLineChart data={analytics.dailySeries} />
                     </View>
                   </View>
 
                   <View style={styles.card}>
-                    <Text style={styles.sectionTitle}>Воронка вовлечённости и эффект</Text>
+                    <Text style={styles.sectionTitle}>Показатели участников</Text>
                     {analytics.funnel.map((step) => (
                       <View key={step.label} style={{ marginTop: 10 }}>
                         <View style={styles.rowBetween}>
@@ -452,9 +450,9 @@ export default function AdminScreen() {
                       </View>
                     ))}
                     <View style={styles.impactBox}>
-                      <Text style={styles.impactTitle}>Влияние геймификации на активную базу</Text>
+                      <Text style={styles.impactTitle}>Доля участников с оплатой улыбкой</Text>
                       <Text style={styles.muted}>
-                        До внедрения (кейс Сбера): {analytics.baselineActivePercent}% → с «СберУлыбкой»: {analytics.gamifiedActivePercent}%
+                        На демостенде: {analytics.gamifiedActivePercent}%{analytics.simulatedUsersCount > 0 ? ' с учётом симуляции' : ''}.
                       </Text>
                       <Text style={[styles.muted, { marginTop: 4 }]}>
                         Начислено: {analytics.creditedBonusesTotal} Спасибо · В холде (14 дн.): {analytics.frozenBonusesTotal} · Возвратов: {analytics.refundedCount}
@@ -1060,20 +1058,9 @@ const styles = StyleSheet.create({
   simBadgeText: { fontFamily: 'OpenSans_700Bold', fontSize: 11 },
   simBadgeTextActive: { color: green },
   simBadgeTextIdle: { color: '#475569' },
-  simResultBox: {
-    marginTop: 10,
-    backgroundColor: '#F0FDF4',
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  simResultText: { fontFamily: 'OpenSans_600SemiBold', fontSize: 12.5, color: dark },
-  simButtonsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  simButtonsRow: { gap: 10, marginTop: 12 },
   simPrimaryBtn: {
-    flex: 1,
-    minWidth: 170,
+    minHeight: 48,
     backgroundColor: green,
     borderRadius: 14,
     paddingVertical: 12,
@@ -1083,8 +1070,7 @@ const styles = StyleSheet.create({
   },
   simPrimaryText: { fontFamily: 'OpenSans_700Bold', fontSize: 13, color: '#FFFFFF' },
   simDangerBtn: {
-    flex: 1,
-    minWidth: 150,
+    minHeight: 48,
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
     borderColor: '#DC2626',

@@ -279,7 +279,7 @@ class AnalyticsDailyPoint(BaseModel):
     label: str
     smileCount: int
     cardCount: int
-    sharePercent: int
+    sharePercent: int | None
     volumeRub: int
 
 
@@ -293,8 +293,8 @@ class AdminAnalytics(BaseModel):
     mau: int
     totalUsers: int
     simulatedUsersCount: int = 0
-    retentionD7: int
-    retentionD30: int
+    retentionD7: int | None
+    retentionD30: int | None
     smileSharePercent: int
     engagementPercent: int
     baselineActivePercent: int

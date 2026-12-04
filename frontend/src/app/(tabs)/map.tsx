@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Linking, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
@@ -53,10 +53,21 @@ function distanceMeters([lng1, lat1]: [number, number], [lng2, lat2]: [number, n
 const formatDistance = (m: number | null) =>
   m == null ? '–' : m < 1000 ? Math.round(m / 10) * 10 + ' м' : (m / 1000).toFixed(1).replace('.', ',') + ' км';
 
-const openIn2Gis = (coords: [number, number]) => {
-  const url = `https://2gis.ru/yakutsk/geo/${coords[0]},${coords[1]}`;
-  void Linking.openURL(url).catch(() => undefined);
-};
+const DEMO_CASHPOINTS = new Set(['cp-1', 'cp-2', 'cp-3', 'cp-4', 'cp-5', 'cp-6']);
+
+async function openIn2Gis(point: CashPoint, origin: [number, number] | null) {
+  // Seeded terminals use approximate coordinates. Let 2GIS find the street address.
+  const url = DEMO_CASHPOINTS.has(point.id)
+    ? 'https://2gis.ru/yakutsk/search/' + encodeURIComponent(point.address)
+    : ROUTE_URL + (origin?.join(',') ?? '') + '|' + point.coords.join(',');
+  try {
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert('Не удалось открыть 2ГИС');
+  }
+}
+
+const ROUTE_URL = 'https://2gis.ru/yakutsk/directions/tab/pedestrian/points/';
 
 const PIN_SHARED_CSS = `
   .smile-pin { position: relative; width: 34px; height: 34px; border-radius: 50%; background: #FFFFFF; border: 2.5px solid #148F2C; box-shadow: 0 3px 8px rgba(15,42,34,.22); display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
@@ -88,7 +99,15 @@ const PIN_MARKER_SCRIPT = `
   }
 `;
 
-const build2GisHtml = (apiKey: string, points: CashPoint[], userLocation: [number, number] | null, nearestId: string | null) => `<!DOCTYPE html>
+const MAP_UPDATE_SCRIPT = `
+  window.addEventListener('message', (event) => {
+    if (event.source === window.parent && event.data?.type === 'smile-map-update') {
+      window.updateSmileMap(event.data);
+    }
+  });
+`;
+
+const build2GisHtml = (apiKey: string) => `<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
@@ -103,47 +122,40 @@ const build2GisHtml = (apiKey: string, points: CashPoint[], userLocation: [numbe
   <div id="map"></div>
   <div class="map-legend"><span>✓</span>Терминал проверен</div>
   <script>
-    const pts = ${JSON.stringify(points)};
-    const userLocation = ${JSON.stringify(userLocation)};
-    const nearestId = ${JSON.stringify(nearestId)};
     ${PIN_MARKER_SCRIPT}
     const map = new mapgl.Map('map', {
-      center: userLocation || pts[0]?.coords || [129.7335, 62.0281],
-      zoom: 15,
+      center: [129.7335, 62.0281],
+      zoom: 13,
       pitch: 45,
       key: ${JSON.stringify(apiKey)},
       graphicsPreset: 'immersive',
       style: '8780eed4-0428-4982-b615-aa6cf04d8f5f',
       styleState: { immersiveRoadsOn: true },
     });
-    if (userLocation) {
-      const el = document.createElement('div');
-      el.style.cssText = 'width:16px;height:16px;background:#4285F4;border:3px solid #fff;border-radius:50%;box-shadow:0 0 8px rgba(0,0,0,.4)';
-      new mapgl.HtmlMarker(map, { coordinates: userLocation, html: el });
-    }
-    pts.forEach((pt) => {
-      const wrap = document.createElement('div');
-      wrap.innerHTML = pinHtml(pt, pt.id === nearestId);
-      const markerEl = wrap.firstChild;
-      const verifiedNote = pt.verifiedToday ? ' · ✓ Терминал проверен' : '';
-      markerEl.title = pt.title + ' (' + pt.address + verifiedNote + ')';
-      new mapgl.HtmlMarker(map, { coordinates: pt.coords, html: markerEl });
-    });
-    const nearest = pts.find((pt) => pt.id === nearestId);
-    if (userLocation && nearest) {
-      map.fitBounds(
-        {
-          southWest: [Math.min(userLocation[0], nearest.coords[0]), Math.min(userLocation[1], nearest.coords[1])],
-          northEast: [Math.max(userLocation[0], nearest.coords[0]), Math.max(userLocation[1], nearest.coords[1])],
-        },
-        { padding: { top: 50, bottom: 50, left: 50, right: 50 } }
-      );
-    }
+    let markers = [];
+    let userMarker;
+    window.updateSmileMap = ({ points, userLocation, nearestId }) => {
+      if (userLocation && !userMarker) {
+        const el = document.createElement('div');
+        el.style.cssText = 'width:16px;height:16px;background:#4285F4;border:3px solid #fff;border-radius:50%;box-shadow:0 0 8px rgba(0,0,0,.4)';
+        userMarker = new mapgl.HtmlMarker(map, { coordinates: userLocation, html: el });
+      }
+      markers.forEach((marker) => marker.destroy());
+      markers = points.map((pt) => {
+        const wrap = document.createElement('div');
+        wrap.innerHTML = pinHtml(pt, pt.id === nearestId);
+        const markerEl = wrap.firstChild;
+        const verifiedNote = pt.verifiedToday ? ' · ✓ Терминал проверен' : '';
+        markerEl.title = pt.title + ' (' + pt.address + verifiedNote + ')';
+        return new mapgl.HtmlMarker(map, { coordinates: pt.coords, html: markerEl });
+      });
+    };
+    ${MAP_UPDATE_SCRIPT}
   </script>
 </body>
 </html>`;
 
-const build2GisRasterHtml = (points: CashPoint[], userLocation: [number, number] | null, nearestId: string | null) => `<!DOCTYPE html>
+const build2GisRasterHtml = () => `<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
@@ -161,46 +173,47 @@ const build2GisRasterHtml = (points: CashPoint[], userLocation: [number, number]
   <div id="map"></div>
   <div class="map-legend"><span>✓</span>Терминал проверен</div>
   <script>
-    const pts = ${JSON.stringify(points)};
-    const userLoc = ${JSON.stringify(userLocation)};
-    const nearestId = ${JSON.stringify(nearestId)};
     ${PIN_MARKER_SCRIPT}
-    const center = userLoc ? [userLoc[1], userLoc[0]] : (pts[0] ? [pts[0].coords[1], pts[0].coords[0]] : [62.0281, 129.7335]);
-    const map = L.map('map', { zoomControl: true, attributionControl: false }).setView(center, 15);
+    const map = L.map('map', { zoomControl: true, attributionControl: false }).setView([62.0281, 129.7335], 13);
     L.control.attribution({ prefix: false }).addTo(map);
     L.tileLayer('https://tile{s}.maps.2gis.com/tiles?x={x}&y={y}&z={z}&v=1', {
       subdomains: ['0', '1', '2', '3'],
       maxZoom: 18,
       attribution: '© 2ГИС',
     }).addTo(map);
-    const bounds = [];
-    if (userLoc) {
-      const icon = L.divIcon({ className: '', html: '<div class="user-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
-      L.marker([userLoc[1], userLoc[0]], { icon }).addTo(map).bindPopup('<b>Вы здесь</b>');
-      bounds.push([userLoc[1], userLoc[0]]);
-    }
-    pts.forEach((pt) => {
-      const isNearest = pt.id === nearestId;
-      const size = isNearest ? 38 : 34;
-      const icon = L.divIcon({ className: '', html: pinHtml(pt, isNearest), iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
-      const verifiedHtml = pt.verifiedToday ? '<br><span style="color:#148F2C;font-weight:700">✓ Терминал проверен</span>' : '';
-      L.marker([pt.coords[1], pt.coords[0]], { icon }).addTo(map).bindPopup('<b>' + escapeHtml(pt.title) + '</b><br>' + escapeHtml(pt.address) + verifiedHtml);
-      bounds.push([pt.coords[1], pt.coords[0]]);
-    });
-    if (bounds.length > 1) {
-      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
-    }
+    const markers = L.layerGroup().addTo(map);
+    let userMarker;
+    window.updateSmileMap = ({ points, userLocation, nearestId }) => {
+      if (userLocation && !userMarker) {
+        const icon = L.divIcon({ className: '', html: '<div class="user-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+        userMarker = L.marker([userLocation[1], userLocation[0]], { icon }).addTo(map).bindPopup('<b>Вы здесь</b>');
+      }
+      markers.clearLayers();
+      points.forEach((pt) => {
+        const isNearest = pt.id === nearestId;
+        const size = isNearest ? 38 : 34;
+        const icon = L.divIcon({ className: '', html: pinHtml(pt, isNearest), iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+        const verifiedHtml = pt.verifiedToday ? '<br><span style="color:#148F2C;font-weight:700">✓ Терминал проверен</span>' : '';
+        L.marker([pt.coords[1], pt.coords[0]], { icon }).addTo(markers).bindPopup('<b>' + escapeHtml(pt.title) + '</b><br>' + escapeHtml(pt.address) + verifiedHtml);
+      });
+    };
+    ${MAP_UPDATE_SCRIPT}
   </script>
 </body>
 </html>`;
+
+const mapHtml = KEY ? build2GisHtml(KEY) : build2GisRasterHtml();
+const mapSource = { html: mapHtml, baseUrl: 'https://localhost' };
 
 export default function MapScreen() {
   const { stats, refreshStats } = useSession();
   const [rawPoints, setRawPoints] = useState<CashPoint[]>(FALLBACK_POINTS);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Category>('all');
-  const [locationPermission, setLocationPermission] = useState(false);
+  const [locating, setLocating] = useState(true);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
+  const nativeMap = useRef<WebView<unknown>>(null);
+  const webMap = useRef<HTMLIFrameElement>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -212,7 +225,7 @@ export default function MapScreen() {
     let active = true;
     void loadCashpoints().then(
       (list) => {
-        if (active && list.length) setRawPoints(list);
+        if (active) setRawPoints(list);
       },
       () => undefined
     );
@@ -220,13 +233,14 @@ export default function MapScreen() {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted' || !active) return;
-        setLocationPermission(true);
         const location = await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         });
         if (active) setUserLocation([location.coords.longitude, location.coords.latitude]);
       } catch {
-        // Ignore browser/simulator geolocation denial cleanly.
+        // The list remains usable without geolocation.
+      } finally {
+        if (active) setLocating(false);
       }
     }
     void getLocation();
@@ -243,30 +257,32 @@ export default function MapScreen() {
     return userLocation ? [...list].sort((a, b) => a.distanceM! - b.distanceM!) : list;
   }, [rawPoints, userLocation]);
 
-  const nearest = userLocation ? withDistance[0] ?? null : null;
-
   const points = useMemo(() => {
     const q = query.trim().toLowerCase();
     return withDistance.filter((p) => {
       const okCat =
         filter === 'all' ||
         (filter === 'nearby'
-          ? p.distanceM != null
-            ? p.distanceM <= NEARBY_RADIUS_M
-            : true
+          ? p.distanceM != null && p.distanceM <= NEARBY_RADIUS_M
           : p.category === filter);
       const okQ = !q || p.title.toLowerCase().includes(q) || p.address.toLowerCase().includes(q);
       return okCat && okQ;
     });
   }, [withDistance, query, filter]);
 
-  const mapHtml = useMemo(
-    () =>
-      KEY
-        ? build2GisHtml(KEY, points, userLocation, nearest?.id ?? null)
-        : build2GisRasterHtml(points, userLocation, nearest?.id ?? null),
-    [points, userLocation, nearest]
-  );
+  const nearest = userLocation ? points[0] ?? null : null;
+
+  const updateMap = useCallback(() => {
+    const data = { type: 'smile-map-update', points, userLocation, nearestId: nearest?.id ?? null };
+    if (Platform.OS === 'web') {
+      webMap.current?.contentWindow?.postMessage(data, window.location.origin);
+    } else {
+      const encoded = JSON.stringify(data).replace(/</g, '\\u003c');
+      nativeMap.current?.injectJavaScript('window.updateSmileMap?.(' + encoded + '); true;');
+    }
+  }, [points, userLocation, nearest]);
+
+  useEffect(updateMap, [updateMap]);
 
   const renderCashpointCard = (item: PointWithDistance, isNearestCard: boolean) => (
     <View style={s.card}>
@@ -299,9 +315,9 @@ export default function MapScreen() {
         </View>
       </View>
       <ButtonLink
-        title="Маршрут в 2ГИС"
+        title={DEMO_CASHPOINTS.has(item.id) ? 'Адрес в 2ГИС' : 'Маршрут в 2ГИС'}
         variant={isNearestCard ? 'primary' : 'outline'}
-        onPress={() => openIn2Gis([item.coords[0], item.coords[1]])}
+        onPress={() => void openIn2Gis(item, userLocation)}
       />
     </View>
   );
@@ -347,11 +363,15 @@ export default function MapScreen() {
                 React.createElement('iframe', {
                   title: 'Карта касс Якутска',
                   srcDoc: mapHtml,
+                  ref: webMap,
+                  onLoad: updateMap,
                   style: { width: '100%', height: '100%', border: 0 },
                 })
               ) : (
-                <WebView
-                  source={{ html: mapHtml, baseUrl: 'https://localhost' }}
+                <WebView<unknown>
+                  ref={nativeMap}
+                  source={mapSource}
+                  onLoad={updateMap}
                   style={{ flex: 1 }}
                   javaScriptEnabled
                   domStorageEnabled
@@ -361,27 +381,21 @@ export default function MapScreen() {
             </View>
           </FadeInItem>
 
-          {!points.length && <Text style={s.hint}>Подходящих касс не найдено</Text>}
-
-          {nearest && (
-            <FadeInItem delay={60}>
-              {renderCashpointCard(nearest, true)}
-            </FadeInItem>
+          {!points.length && (filter !== 'nearby' || userLocation) && (
+            <Text style={s.hint}>Подходящих касс не найдено</Text>
           )}
 
-          {!nearest && (
+          {!userLocation && (
             <Text style={s.hint}>
-              {locationPermission ? 'Определяем ваше местоположение…' : 'Разрешите геолокацию, чтобы увидеть ближайшую кассу.'}
+              {locating ? 'Определяем ваше местоположение…' : 'Геолокация недоступна. Можно искать по названию или адресу.'}
             </Text>
           )}
 
-          {points
-            .filter((p) => p.id !== nearest?.id)
-            .map((item, idx) => (
-              <FadeInItem key={item.id} delay={80 + idx * 35}>
-                {renderCashpointCard(item, false)}
-              </FadeInItem>
-            ))}
+          {points.map((item, idx) => (
+            <FadeInItem key={item.id} delay={Math.min(160, 60 + idx * 35)}>
+              {renderCashpointCard(item, item.id === nearest?.id)}
+            </FadeInItem>
+          ))}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>

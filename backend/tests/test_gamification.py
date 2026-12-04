@@ -127,6 +127,24 @@ def test_expected_league_rewards():
     assert expected_league_reward(1, 0) == (0, None)
 
 
+def test_smile_retention_uses_mature_accounts_and_the_exact_return_day():
+    from app.modules.smile.services import smile_retention
+
+    today = datetime(2026, 12, 4).date()
+    d7 = today - timedelta(days=7)
+    d8 = today - timedelta(days=8)
+    d30 = today - timedelta(days=30)
+    accounts = [
+        {d7, today},  # Returned exactly on day 7.
+        {d8, today},  # Day 8 doesn't count toward day 7.
+        {today},  # Too recent to count toward either rate.
+        {d30, today},  # Returned exactly on day 30.
+    ]
+    assert smile_retention(accounts, today, 7) == 33
+    assert smile_retention(accounts, today, 30) == 100
+    assert smile_retention([{today}], today, 30) is None
+
+
 def test_app_routes_and_schemas():
     route_paths = set(app.openapi()["paths"])
     expected = {
@@ -395,6 +413,8 @@ def test_fmt_shop_and_real_sqlite_claims():
             # 100-user 30-day cohort simulation + rollback
             pre_analytics = client.get("/api/demo/admin/analytics", headers=headers).json()
             pre_total = pre_analytics["totalUsers"]
+            for point in pre_analytics["dailySeries"]:
+                assert (point["sharePercent"] is None) == (point["smileCount"] + point["cardCount"] == 0)
             assert pre_analytics["simulatedUsersCount"] == 0
             pre_league_size = client.get("/api/demo/league", headers=headers).json()["size"]
 

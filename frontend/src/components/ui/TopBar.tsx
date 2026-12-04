@@ -37,8 +37,8 @@ export function TopBar({ balance, pendingBonuses }: TopBarProps) {
         style={({ pressed }) => [styles.brandBtn, pressed && styles.pressed]}
         onPress={() => router.push('/')}
       >
-        <SmileBrandIcon size={38} />
-        <Text style={styles.brandTitle} numberOfLines={1}>СберУлыбка</Text>
+        <SmileBrandIcon size={32} />
+        <Text style={styles.brandTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>СберУлыбка</Text>
       </Pressable>
 
       <View style={styles.right}>
@@ -64,7 +64,7 @@ export function TopBar({ balance, pendingBonuses }: TopBarProps) {
                   {formattedBalance} Спасибо
                 </Text>
                 <Text style={styles.pillSub} numberOfLines={1}>
-                  В обработке · {formatPending(resolvedPending)}
+                  +{formatPending(resolvedPending)} в холде
                 </Text>
               </View>
             </>
@@ -109,14 +109,15 @@ const styles = StyleSheet.create({
   brandBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    flexShrink: 1,
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
   },
   brandTitle: {
     fontFamily: 'OpenSans_700Bold',
     fontSize: 16,
     color: '#102B25',
-    flexShrink: 1,
+    flex: 1,
   },
   right: {
     flexDirection: 'row',
@@ -156,7 +157,7 @@ const styles = StyleSheet.create({
   },
   pillSub: {
     fontFamily: 'OpenSans_400Regular',
-    fontSize: 10.5,
+    fontSize: 10,
     lineHeight: 13,
     color: '#38534A',
   },

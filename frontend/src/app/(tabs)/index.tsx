@@ -400,7 +400,7 @@ export default function HomeScreen() {
                   <View style={styles.quickIconBox}>
                     <Image source={require('@/assets/icons/svgs/cup.svg')} style={styles.quickIcon} contentFit="contain" />
                   </View>
-                  <Text style={styles.quickTitle} numberOfLines={1}>Достижения</Text>
+                  <Text style={styles.quickTitle} numberOfLines={2}>Достижения</Text>
                   <Text style={styles.chevron}>›</Text>
                 </View>
                 <Text style={styles.quickSub} numberOfLines={1}>
@@ -779,12 +779,12 @@ const styles = StyleSheet.create({
   quickHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 5,
   },
   quickIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
+    width: 26,
+    height: 26,
+    borderRadius: 9,
     backgroundColor: '#E6F4EA',
     alignItems: 'center',
     justifyContent: 'center',

@@ -150,6 +150,7 @@ export function getNoticeTheme(kind?: string): NoticeTheme {
         closeColor: '#64748B',
         label: 'Купон',
       };
+    case 'admin':
     default:
       return {
         bg: '#FFFFFF',
@@ -163,7 +164,7 @@ export function getNoticeTheme(kind?: string): NoticeTheme {
         timeColor: '#64748B',
         closeBg: '#F1F5F9',
         closeColor: '#64748B',
-        label: 'Оплата',
+        label: kind === 'admin' ? 'Админ-панель' : 'Оплата',
       };
   }
 }

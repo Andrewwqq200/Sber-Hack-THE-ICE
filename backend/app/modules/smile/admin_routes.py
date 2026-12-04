@@ -424,8 +424,10 @@ async def get_analytics(admin=Depends(require_admin)):
         users = await repository.admin_users(db)
         payments = await repository.all_payments_for_admin(db)
         claim_totals = await repository.all_claims_sums_for_admin(db)
+        cfg = await repository.get_config(db)
 
     total_users = len(users)
+    min_check = cfg.get("min_check_kopeks", services.MIN_PAYMENT)
     simulated_users_count = sum(1 for u in users if str(u.get("login") or "").startswith("sim_"))
     active_payments = [p for p in payments if not p.get("refunded")]
     refunded_count = sum(1 for p in payments if p.get("refunded"))
@@ -434,23 +436,13 @@ async def get_analytics(admin=Depends(require_admin)):
     for p in active_payments:
         by_user[str(p["account_id"])].append(p)
 
-    mau = sum(
-        1
-        for u in users
-        if any(services.local_day(p["paid_at"]) >= today - timedelta(days=29) for p in by_user[str(u["id"])])
-    )
-    retained_7 = sum(
-        1
-        for u in users
-        if len({services.local_day(p["paid_at"]) for p in by_user[str(u["id"])] if services.local_day(p["paid_at"]) >= today - timedelta(days=6)}) >= 2
-    )
-    retained_30 = sum(
-        1
-        for u in users
-        if sum(1 for p in by_user[str(u["id"])] if p["method"] == "smile" and services.local_day(p["paid_at"]) >= today - timedelta(days=29)) >= 3
-    )
-
     smile_payments = [p for p in active_payments if p["method"] == "smile"]
+    smile_days = defaultdict(set)
+    for payment in smile_payments:
+        smile_days[str(payment["account_id"])].add(services.local_day(payment["paid_at"]))
+
+    month_start = today - timedelta(days=29)
+    mau = sum(max(days) >= month_start for days in smile_days.values())
     smile_share = round(100 * len(smile_payments) / len(active_payments)) if active_payments else 0
 
     engaged_users = sum(
@@ -458,17 +450,17 @@ async def get_analytics(admin=Depends(require_admin)):
         for u in users
         if any(a.earned for a in services.achievements(by_user[str(u["id"])], 0))
     )
-    users_with_smile = sum(
-        1 for u in users if any(p["method"] == "smile" for p in by_user[str(u["id"])])
-    )
+    users_with_smile = len(smile_days)
     users_streak_3 = sum(
-        1
-        for u in users
+        1 for u in users
         if services.streak_length(
-            {services.local_day(p["paid_at"]) for p in by_user[str(u["id"])] if p["method"] == "smile"},
+            {
+                services.local_day(p["paid_at"])
+                for p in by_user[str(u["id"])]
+                if p["method"] == "smile" and int(p["amount"]) >= min_check
+            },
             today,
-        )
-        >= 3
+        ) >= 3
     )
 
     frozen_bonuses = round(sum(int(p["pending"] or 0) for p in active_payments) / 100)
@@ -491,13 +483,11 @@ async def get_analytics(admin=Depends(require_admin)):
                 label=d.strftime("%d.%m"),
                 smileCount=smiles,
                 cardCount=cards,
-                sharePercent=round(100 * smiles / tot_day) if tot_day else 0,
+                sharePercent=round(100 * smiles / tot_day) if tot_day else None,
                 volumeRub=vol_rub,
             )
         )
 
-    retention_d7 = round(100 * retained_7 / max(1, mau))
-    retention_d30 = round(100 * retained_30 / max(1, mau))
     engagement_pct = round(100 * engaged_users / max(1, total_users))
     gamified_active = round(100 * users_with_smile / max(1, total_users))
 
@@ -516,8 +506,8 @@ async def get_analytics(admin=Depends(require_admin)):
         mau=mau,
         totalUsers=total_users,
         simulatedUsersCount=simulated_users_count,
-        retentionD7=retention_d7,
-        retentionD30=retention_d30,
+        retentionD7=services.smile_retention(smile_days.values(), today, 7),
+        retentionD30=services.smile_retention(smile_days.values(), today, 30),
         smileSharePercent=smile_share,
         engagementPercent=engagement_pct,
         baselineActivePercent=6,

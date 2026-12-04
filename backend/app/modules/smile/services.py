@@ -158,6 +158,17 @@ def streak_multiplier(streak: int) -> int:
     return 1
 
 
+def smile_retention(payment_days, today, offset):
+    """Percentage of mature accounts with a smile payment exactly offset days after their first."""
+    eligible = returned = 0
+    for days in payment_days:
+        target = min(days) + timedelta(days=offset)
+        if target <= today:
+            eligible += 1
+            returned += target in days
+    return round(100 * returned / eligible) if eligible else None
+
+
 def trials(total, smiles, qualified, claimed, config=None):
     share_target = max(5, -(-7 * total // 10))
     progress = {"share": (smiles, share_target), "five-smiles": (qualified, 5)}
