@@ -5,7 +5,9 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
 
 Method = Literal["smile", "card"]
-CashCategory = Literal["coffee", "groceries", "pharmacy"]
+CashCategory = Literal[
+    "coffee", "groceries", "pharmacy", "restaurant", "supermarket", "beauty", "fitness"
+]
 
 
 class DemoPayment(BaseModel):

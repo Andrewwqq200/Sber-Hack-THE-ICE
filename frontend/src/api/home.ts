@@ -6,7 +6,14 @@ export class ApiError extends Error {
 }
 
 export type Method = 'smile' | 'card';
-export type CashCategory = 'coffee' | 'groceries' | 'pharmacy';
+export type CashCategory =
+  | 'coffee'
+  | 'groceries'
+  | 'pharmacy'
+  | 'restaurant'
+  | 'supermarket'
+  | 'beauty'
+  | 'fitness';
 export type PaymentNotice = { id: string; title: string; body: string };
 export type Payment = {
   id: string;

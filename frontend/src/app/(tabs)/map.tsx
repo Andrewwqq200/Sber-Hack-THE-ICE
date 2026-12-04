@@ -10,12 +10,12 @@ import { loadCashpoints, type CashCategory, type CashPoint } from '@/api/home';
 import { FadeInItem } from '@/components/Motion';
 import { ThemedView } from '@/components/themed-view';
 import { ButtonLink } from '@/components/ui/button/Button';
-import { CategoryIcon } from '@/components/ui/CategoryIcon';
+import { CATEGORY_PATHS, CategoryIcon } from '@/components/ui/CategoryIcon';
 import { GradientCard } from '@/components/ui/gradientCard/GradientCard';
 import { TopBar } from '@/components/ui/TopBar';
 import { useSession } from '@/services/session';
 
-type Category = 'all' | 'nearby' | 'groceries' | 'coffee' | 'pharmacy';
+type Category = 'all' | 'nearby' | CashCategory;
 
 const KEY = process.env.EXPO_PUBLIC_DGIS_API_KEY ?? '';
 
@@ -23,6 +23,10 @@ const FILTERS: { id: Category; label: string }[] = [
   { id: 'coffee', label: 'Кофейни' },
   { id: 'groceries', label: 'Продукты' },
   { id: 'pharmacy', label: 'Аптеки' },
+  { id: 'restaurant', label: 'Рестораны' },
+  { id: 'supermarket', label: 'Супермаркеты' },
+  { id: 'beauty', label: 'Салоны красоты' },
+  { id: 'fitness', label: 'Фитнес' },
   { id: 'nearby', label: 'Рядом' },
 ];
 
@@ -30,6 +34,10 @@ const CATEGORY_LABELS: Record<CashCategory, string> = {
   coffee: 'Кофейня',
   groceries: 'Продукты',
   pharmacy: 'Аптека',
+  restaurant: 'Ресторан',
+  supermarket: 'Супермаркет',
+  beauty: 'Салон красоты',
+  fitness: 'Фитнес',
 };
 
 const FALLBACK_POINTS: CashPoint[] = [
@@ -79,7 +87,11 @@ const PIN_SHARED_CSS = `
 `;
 
 const PIN_MARKER_SCRIPT = `
+  const categoryPaths = ${JSON.stringify(CATEGORY_PATHS)};
   function catSvg(cat, color) {
+    if (categoryPaths[cat]) {
+      return '<svg viewBox="0 0 24 24" fill="none"><path d="' + categoryPaths[cat] + '" stroke="' + color + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
     if (cat === 'coffee') {
       return '<svg viewBox="0 0 24 24" fill="none"><path d="M4 9H16V14C16 17.3 13.3 20 10 20C6.7 20 4 17.3 4 14V9Z" stroke="' + color + '" stroke-width="2.1" stroke-linejoin="round"/><path d="M16 10.5H18C19.4 10.5 20.5 11.6 20.5 13C20.5 14.4 19.4 15.5 18 15.5H16" stroke="' + color + '" stroke-width="2.1" stroke-linecap="round"/><path d="M7.5 4.5V6.5M12.5 4.5V6.5" stroke="' + color + '" stroke-width="2.1" stroke-linecap="round"/></svg>';
     }
@@ -428,7 +440,7 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
   input: { flex: 1, fontFamily: 'OpenSans_400Regular', fontSize: 15, color: dark },
-  filters: { flexDirection: 'row', flexWrap: 'nowrap', gap: 6, marginBottom: 12 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
   chip: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,

@@ -19,7 +19,7 @@ import { useSession } from '@/services/session';
 
 const PARTNER_LOGOS: Record<string, number> = {
   kuper: require('@/assets/icons/pngs/partners/kuper.png'),
-  yandexeda: require('@/assets/icons/pngs/partners/yandexeda.jpg'),
+  sber: require('@/assets/icons/pngs/partners/sberzdorovie.png'),
   okko: require('@/assets/icons/pngs/partners/okko.png'),
 };
 

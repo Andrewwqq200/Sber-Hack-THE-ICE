@@ -3,7 +3,15 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import type { CashCategory } from '@/api/home';
 
-export type Category = 'coffee' | 'groceries' | 'pharmacy';
+export type Category = CashCategory;
+
+// Общие контуры для карточек и маркеров на карте
+export const CATEGORY_PATHS: Partial<Record<Category, string>> = {
+  restaurant: 'M7 3V21M4 3V8C4 9.7 5.3 11 7 11C8.7 11 10 9.7 10 8V3M17 21V3C15 4.5 14 7 14 13H17',
+  supermarket: 'M3 4H5.5L8 15H18L20 7.5H6.3M9 19.5H9.01M17 19.5H17.01',
+  beauty: 'M9 6A3 3 0 1 1 3 6A3 3 0 1 1 9 6M9 18A3 3 0 1 1 3 18A3 3 0 1 1 9 18M8.1 8.1L20 20M20 4L8.1 15.9',
+  fitness: 'M8 12H16M8 6V18M16 6V18M4.5 9V15M19.5 9V15',
+};
 
 export function inferCategory(shopName: string): CashCategory {
   const lower = (shopName || '').toLowerCase();
@@ -20,6 +28,10 @@ const CATEGORY_THEME: Record<Category, { bg: string; fg: string }> = {
   coffee: { bg: '#FEF3C7', fg: '#B45309' },
   groceries: { bg: '#E6F4EA', fg: '#148F2C' },
   pharmacy: { bg: '#E0F2FE', fg: '#0284C7' },
+  restaurant: { bg: '#FFE4E6', fg: '#BE123C' },
+  supermarket: { bg: '#CCFBF1', fg: '#0F766E' },
+  beauty: { bg: '#FCE7F3', fg: '#BE185D' },
+  fitness: { bg: '#EDE9FE', fg: '#6D28D9' },
 };
 
 export function CategoryIcon({ category, size = 44 }: { category: Category; size?: number }) {
@@ -29,7 +41,17 @@ export function CategoryIcon({ category, size = 44 }: { category: Category; size
 
   return (
     <View style={[styles.box, { width: size, height: size, borderRadius: radius, backgroundColor: palette.bg }]}>
-      {category === 'coffee' ? (
+      {CATEGORY_PATHS[category] ? (
+        <Svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none">
+          <Path
+            d={CATEGORY_PATHS[category]}
+            stroke={palette.fg}
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      ) : category === 'coffee' ? (
         <Svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none">
           <Path
             d="M4 9H16V14C16 17.3137 13.3137 20 10 20C6.68629 20 4 17.3137 4 14V9Z"

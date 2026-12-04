@@ -110,7 +110,9 @@ DDL_STATEMENTS = [
         id varchar(48) PRIMARY KEY,
         title varchar(120) NOT NULL,
         address varchar(160) NOT NULL,
-        category varchar(32) NOT NULL CHECK (category IN ('coffee', 'groceries', 'pharmacy')),
+        category varchar(32) NOT NULL CHECK (category IN (
+            'coffee', 'groceries', 'pharmacy', 'restaurant', 'supermarket', 'beauty', 'fitness'
+        )),
         lon real NOT NULL,
         lat real NOT NULL,
         verified_today integer NOT NULL DEFAULT 0,

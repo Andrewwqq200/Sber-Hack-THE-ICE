@@ -66,11 +66,11 @@ TRIAL_COUPONS = {
     },
     "five-smiles": {
         "id": "five-smiles",
-        "shop": "Яндекс Еда",
-        "discount": "−15%",
-        "code": "EDA-SMILE15",
+        "shop": "СберЗдоровье",
+        "discount": "−20%",
+        "code": "ZDOROVIE20",
         "terms": "От 800\u00A0₽",
-        "partnerKey": "yandexeda",
+        "partnerKey": "sber",
     },
 }
 WEEKLY_COUPON = {

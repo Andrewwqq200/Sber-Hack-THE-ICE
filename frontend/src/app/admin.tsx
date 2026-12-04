@@ -824,11 +824,15 @@ export default function AdminScreen() {
                     <Text style={styles.inputLabel}>Адрес</Text>
                     <TextInput style={styles.input} value={cpAddress} onChangeText={setCpAddress} placeholder="пр. Ленина, 10" />
                     <Text style={styles.inputLabel}>Категория</Text>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                       {([
                         { id: 'coffee', label: 'Кофейни' },
                         { id: 'groceries', label: 'Продукты' },
                         { id: 'pharmacy', label: 'Аптеки' },
+                        { id: 'restaurant', label: 'Рестораны' },
+                        { id: 'supermarket', label: 'Супермаркеты' },
+                        { id: 'beauty', label: 'Салоны красоты' },
+                        { id: 'fitness', label: 'Фитнес' },
                       ] as const).map((c) => (
                         <TouchableOpacity
                           key={c.id}
